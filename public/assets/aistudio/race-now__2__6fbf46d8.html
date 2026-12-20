@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RACE NOW — F1 Arcade</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .touch-none { touch-action: none; }
+    .font-display {
+      font-family: 'Arial Black', 'Trebuchet MS', system-ui, sans-serif;
+      letter-spacing: 0.02em;
+    }
+    .font-ui {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+    .carbon-bg {
+      background-color: #090d16;
+      background-image:
+        radial-gradient(circle at 20% 15%, rgba(225, 6, 0, 0.18), transparent 45%),
+        radial-gradient(circle at 85% 85%, rgba(245, 158, 11, 0.12), transparent 45%),
+        repeating-linear-gradient(135deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 2px, transparent 2px, transparent 8px);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-3 select-none font-ui">
+  <div class="max-w-5xl mx-auto space-y-2.5">
+    <!-- Top Bar -->
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 rounded-xl bg-[var(--card)] border border-[var(--border)] shadow-sm">
+      <div class="flex items-center gap-2.5">
+        <span class="px-2.5 py-0.5 text-[11px] font-black italic rounded bg-[#e10600] text-white tracking-wider">F1</span>
+        <h1 class="text-sm font-black italic tracking-wide font-display">RACE NOW</h1>
+        <span id="gpsBadge" class="text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">GPS: Chưa cấp</span>
+      </div>
+      <div class="flex items-center gap-2 text-xs">
+        <button id="btnChatToggle" class="hidden px-3 py-1 rounded-lg border border-sky-500/40 bg-sky-500/15 text-sky-400 hover:bg-sky-500/25 cursor-pointer font-semibold">💬 Chat / Mic</button>
+        <button id="btnSound" class="px-3 py-1 rounded-lg border border-[var(--border)] hover:bg-[var(--secondary)] cursor-pointer">🔊 Âm thanh: Bật</button>
+        <button id="btnLeaderboard" class="px-3 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 cursor-pointer font-semibold">🏆 BXH GPS</button>
+        <button id="btnMenu" class="hidden px-3 py-1 rounded-lg bg-[var(--secondary)] text-[var(--secondary-foreground)] hover:opacity-90 cursor-pointer font-semibold">☰ Menu</button>
+      </div>
+    </div>
+
+    <!-- Main 16:9 Game Stage (1280x720 HD Smooth Canvas) -->
+    <div class="relative w-full aspect-video rounded-2xl overflow-hidden border border-[var(--border)] bg-[#090d16] shadow-2xl">
+      <canvas id="gameCanvas" width="1280" height="720" class="w-full h-full block"></canvas>
+
+      <!-- Splash / Intro Screen -->
+      <div id="screenSplash" class="absolute inset-0 flex flex-col items-center justify-center carbon-bg text-white p-6 text-center z-30">
+        <div class="w-24 h-1 rounded-full bg-gradient-to-r from-[#e10600] via-amber-400 to-[#e10600] mb-4"></div>
+        <div class="text-[11px] font-bold uppercase tracking-[0.3em] text-amber-400 mb-2">Formula 1 Arcade · Offline Bluetooth</div>
+        <div class="text-5xl sm:text-7xl font-black italic tracking-tight text-white drop-shadow-[0_4px_24px_rgba(225,6,0,0.65)] font-display mb-1">
+          RACE <span class="text-[#e10600]">NOW</span>
+        </div>
+        <div class="mt-3 mb-7 px-4 py-1.5 rounded-full border border-white/15 bg-white/5 text-xs sm:text-sm text-cyan-300 font-medium tracking-wide">
+          create by astralabel , nemp,nerd
+        </div>
+        <button id="btnEnterGame" class="px-9 py-3.5 rounded-xl bg-gradient-to-r from-[#e10600] to-red-500 hover:from-red-500 hover:to-orange-500 text-white font-black italic text-sm tracking-widest cursor-pointer shadow-[0_8px_28px_rgba(225,6,0,0.45)] transition transform hover:scale-105 font-display">
+          VÀO ĐƯỜNG ĐUA ▶
+        </button>
+      </div>
+
+      <!-- Redesigned F1 Menu Overlay -->
+      <div id="screenMenu" class="absolute inset-0 hidden flex-col justify-between carbon-bg text-white p-4 sm:p-6 z-20 overflow-y-auto">
+        <!-- Header: Brand + Player Name -->
+        <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
+          <div class="flex items-center gap-3">
+            <div class="w-1.5 h-8 rounded-full bg-[#e10600]"></div>
+            <div>
+              <div class="text-xl sm:text-2xl font-black italic tracking-tight font-display">RACE <span class="text-[#e10600]">NOW</span></div>
+              <div class="text-[11px] text-cyan-300/90 font-medium">create by astralabel , nemp,nerd</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 bg-white/5 border border-white/15 rounded-xl px-3 py-1.5">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Tay đua</span>
+            <input id="playerNameInput" type="text" maxlength="14" placeholder="Nhập tên..." class="bg-transparent text-white text-xs font-bold w-28 focus:outline-none border-b border-transparent focus:border-amber-400" />
+          </div>
+        </div>
+
+        <!-- Center Highlighted Content: Track Selector with SVG Circuit Preview -->
+        <div class="my-3 flex-1 flex flex-col justify-center">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="text-xs font-extrabold uppercase tracking-[0.18em] text-amber-400">1. Chọn Chặng Đua</span>
+            <span class="text-[11px] text-slate-400">2 vòng / chặng · Có vạch Boost & Nitro</span>
+          </div>
+          <div id="trackList" class="grid grid-cols-1 sm:grid-cols-3 gap-3"></div>
+        </div>
+
+        <!-- Bottom Primary Mode Selection -->
+        <div class="pt-3 border-t border-white/10">
+          <div class="text-xs font-extrabold uppercase tracking-[0.18em] text-slate-300 mb-2">2. Chọn Chế Độ Chơi</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button id="btnSolo" class="group relative overflow-hidden p-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-left cursor-pointer transition shadow-lg border border-emerald-400/30">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="font-black italic text-sm sm:text-base tracking-wide font-display">🏎️ CHƠI 1 MÌNH (SOLO)</div>
+                  <div class="text-xs text-emerald-100/90 mt-0.5">Đua tính giờ, luyện cua & phá kỷ lục GPS</div>
+                </div>
+                <span class="text-lg font-black opacity-80 group-hover:translate-x-1 transition">→</span>
+              </div>
+            </button>
+            <button id="btnMulti" class="group relative overflow-hidden p-3.5 rounded-xl bg-gradient-to-r from-[#e10600] to-rose-700 hover:from-red-500 hover:to-rose-600 text-left cursor-pointer transition shadow-lg border border-red-400/35">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="font-black italic text-sm sm:text-base tracking-wide font-display">📡 BLUETOOTH GẦN ĐÂY</div>
+                  <div class="text-xs text-red-100/90 mt-0.5">Ghép ngẫu nhiên 1–3 tay đua · Có Chat & Mic</div>
+                </div>
+                <span class="text-lg font-black opacity-80 group-hover:translate-x-1 transition">→</span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bluetooth Lobby + Chat & Mic Modal -->
+      <div id="screenBluetooth" class="absolute inset-0 hidden flex-col items-center justify-center bg-black/85 backdrop-blur-md text-white p-4 z-25">
+        <div class="w-full max-w-2xl rounded-2xl border border-white/15 bg-slate-900/95 p-4 space-y-3 shadow-2xl max-h-full overflow-y-auto">
+          <div class="flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div class="text-sm font-black italic text-sky-400 font-display">📡 PHÒNG BLUETOOTH OFFLINE</div>
+            <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Không cần Internet</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-2">
+              <p id="btStatus" class="text-xs text-slate-300">Đang tìm tay đua Race Now ở gần...</p>
+              <div id="btPeers" class="space-y-1.5 min-h-[128px]"></div>
+            </div>
+            <div class="flex flex-col rounded-xl bg-black/45 border border-white/10 p-2.5 h-52">
+              <div class="text-[11px] font-bold text-cyan-300 mb-1.5 flex items-center justify-between">
+                <span>💬 Chat & Mic phòng đua</span>
+                <span id="micStatus" class="text-[10px] text-slate-400 font-normal">Mic sẵn sàng</span>
+              </div>
+              <div id="lobbyChatFeed" class="flex-1 overflow-y-auto space-y-1 text-xs pr-1 mb-2"></div>
+              <div class="flex items-center gap-1.5">
+                <button id="btnLobbyMic" title="Nhấn để nói / ghi âm" class="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs cursor-pointer shrink-0">🎙️</button>
+                <input id="lobbyChatInput" type="text" maxlength="80" placeholder="Nhắn qua Bluetooth..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-xs focus:outline-none focus:border-sky-400" />
+                <button id="btnLobbySend" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold cursor-pointer shrink-0">Gửi</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
+            <button id="btnBtCancel" class="px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs cursor-pointer">Hủy</button>
+            <div class="flex gap-2">
+              <button id="btnBtRescan" class="px-3.5 py-1.5 rounded-lg bg-sky-600/30 hover:bg-sky-600/50 text-xs cursor-pointer border border-sky-400/30">🔄 Quét ngẫu nhiên lại</button>
+              <button id="btnBtStart" class="px-5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-black italic cursor-pointer hidden font-display">BẮT ĐẦU ĐUA ▶</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- In-Race Radio Chat & Mic Drawer -->
+      <div id="raceChatPanel" class="hidden absolute top-14 right-3 w-64 rounded-xl bg-slate-950/90 backdrop-blur-md border border-sky-400/40 text-white p-2.5 z-20 space-y-2 shadow-2xl">
+        <div class="flex items-center justify-between text-[11px] font-bold text-sky-300">
+          <span>📡 Radio Bluetooth</span>
+          <button id="btnCloseRaceChat" class="text-slate-400 hover:text-white cursor-pointer">✕</button>
+        </div>
+        <div id="raceChatFeed" class="max-h-24 overflow-y-auto space-y-1 text-[11px]"></div>
+        <div class="flex flex-wrap gap-1">
+          <button class="quick-radio px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] cursor-pointer" data-msg="Vượt đây!">Vượt đây!</button>
+          <button class="quick-radio px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] cursor-pointer" data-msg="Cua gắt quá!">Cua gắt!</button>
+          <button class="quick-radio px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[10px] cursor-pointer" data-msg="Hết ga nhé 🔥">Hết ga 🔥</button>
+        </div>
+        <div class="flex gap-1">
+          <button id="btnRaceMic" class="px-2 py-1 rounded bg-rose-600 hover:bg-rose-500 text-xs cursor-pointer">🎙️</button>
+          <input id="raceChatInput" type="text" maxlength="60" placeholder="Chat..." class="flex-1 min-w-0 px-2 py-1 rounded bg-white/10 border border-white/20 text-xs focus:outline-none" />
+          <button id="btnRaceSend" class="px-2.5 py-1 rounded bg-sky-600 text-xs font-bold cursor-pointer">Gửi</button>
+        </div>
+      </div>
+
+      <!-- Race Finish Overlay -->
+      <div id="screenFinish" class="absolute inset-0 hidden flex-col items-center justify-center bg-black/80 backdrop-blur-md text-white p-5 z-25">
+        <div class="w-full max-w-md rounded-2xl border border-amber-400/40 bg-slate-900/95 p-5 space-y-3 text-center shadow-2xl">
+          <div id="finishTitle" class="text-3xl font-black italic text-amber-400 font-display">HOÀN THÀNH!</div>
+          <div id="finishSubtitle" class="text-xs text-slate-300"></div>
+          <div id="finishTable" class="text-left space-y-1.5 bg-black/45 p-3 rounded-xl text-xs"></div>
+          <div class="flex justify-center gap-2 pt-2">
+            <button id="btnRaceAgain" class="px-4 py-2 rounded-lg bg-[#e10600] hover:bg-red-500 text-xs font-bold cursor-pointer">↻ Đua lại</button>
+            <button id="btnFinishBoard" class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold cursor-pointer">🏆 BXH GPS</button>
+            <button id="btnFinishMenu" class="px-4 py-2 rounded-lg bg-white/15 hover:bg-white/25 text-xs cursor-pointer">☰ Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- GPS Leaderboard Modal -->
+      <div id="screenLeaderboard" class="absolute inset-0 hidden flex-col items-center justify-center bg-black/85 backdrop-blur-md text-white p-4 z-30">
+        <div class="w-full max-w-lg rounded-2xl border border-white/15 bg-slate-900/95 p-4 space-y-3 max-h-full overflow-y-auto shadow-2xl">
+          <div class="flex items-center justify-between border-b border-white/10 pb-2">
+            <div>
+              <div class="text-sm font-black italic text-amber-400 font-display">🏆 BẢNG XẾP HẠNG GPS (OFFLINE)</div>
+              <div id="gpsRegionText" class="text-[11px] text-slate-400">Vị trí: Đang chờ quyền GPS...</div>
+            </div>
+            <button id="btnCloseBoard" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs cursor-pointer">✕ Đóng</button>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div id="boardTrackTabs" class="flex gap-1.5 text-xs"></div>
+            <button id="btnRequestGps" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold cursor-pointer">📍 Cập nhật GPS</button>
+          </div>
+          <div id="boardRows" class="space-y-1.5 text-xs"></div>
+        </div>
+      </div>
+
+      <!-- Virtual Joystick & Touch Controls -->
+      <div id="touchControls" class="hidden absolute inset-0 pointer-events-none z-10">
+        <div id="joystickZone" class="pointer-events-auto touch-none absolute bottom-3 left-3 w-28 h-28 rounded-full border-2 border-white/30 bg-black/35 backdrop-blur-xs flex items-center justify-center">
+          <div id="joystickKnob" class="w-11 h-11 rounded-full bg-gradient-to-br from-[#e10600] to-amber-500 border-2 border-white shadow-lg"></div>
+        </div>
+        <div class="pointer-events-auto absolute bottom-3 right-3 flex items-end gap-2">
+          <button id="btnTouchNitro" class="touch-none px-3.5 py-3.5 rounded-full border-2 border-cyan-300/75 bg-cyan-600/85 active:bg-cyan-400 text-white text-xs font-bold shadow-lg">NITRO</button>
+          <button id="btnTouchBrake" class="touch-none px-3 py-3.5 rounded-full border-2 border-white/35 bg-amber-600/80 active:bg-amber-500 text-white text-xs font-bold shadow-lg">PHANH</button>
+          <button id="btnTouchGas" class="touch-none px-4 py-4 rounded-full border-2 border-white/50 bg-emerald-600/85 active:bg-emerald-500 text-white text-xs font-bold shadow-lg">GA</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Controls Hint -->
+    <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)] px-1">
+      <div>Điều khiển: <span class="font-mono text-[var(--foreground)]">W A S D</span> / <span class="font-mono text-[var(--foreground)]">Mũi tên</span> · <span class="font-mono text-[var(--foreground)]">Space / Shift</span>: Nitro · <span class="font-mono text-[var(--foreground)]">Joystick ảo</span></div>
+      <div>HD 3D Road Engine · Bluetooth Chat & Mic · Sẵn sàng đóng gói APK</div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const W = canvas.width;   // 1280
+      const H = canvas.height;  // 720
+
+      // --- Storage ---
+      const STORAGE_KEY = 'race_now_save_v1';
+      let save = { playerName: 'RACER-01', gps: null, records: {} };
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) save = { ...save, ...JSON.parse(raw) };
+      } catch (_) {}
+      const persist = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(save)); } catch (_) {} };
+
+      // --- Audio ---
+      let soundOn = true, audioCtx = null;
+      const ensureAudio = () => {
+        if (!soundOn) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+        return audioCtx;
+      };
+      const beep = (freq, dur, type = 'triangle', vol = 0.05) => {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const osc = ac.createOscillator(), gain = ac.createGain();
+        osc.type = type; osc.frequency.value = freq; gain.gain.value = vol;
+        osc.connect(gain); gain.connect(ac.destination);
+        osc.start(); osc.stop(ac.currentTime + dur);
+      };
+
+      // --- Track Themes & Closed-Loop Circuit Geometry (3D Hills + Curves + Exact Minimap) ---
+      // Mario-Kart style: bright saturated palettes, candy-colored road, no pixelation — clean flat-shaded cartoon look.
+      const TRACKS = [
+        {
+          id: 'city',
+          name: 'Candy Coast GP',
+          sub: 'Bờ biển rực rỡ & Khán đài',
+          accent: '#22d3ee',
+          badge: 'Tốc độ cao',
+          laps: 2,
+          theme: {
+            skyTop: '#1e9bf0', skyMid: '#5ec8ff', skyBot: '#dff6ff',
+            sun: '#fff6a8', sunGlow: 'rgba(255, 246, 168, 0.55)',
+            hillFar: '#2563eb', hillNear: '#059669',
+            grass1: '#4ade80', grass2: '#22c55e',
+            road1: '#4b5668', road2: '#3f4a5c', groove: 'rgba(255,255,255,0.10)',
+            curb1: '#ff4d4d', curb2: '#ffffff', lane: '#ffffff',
+            prop: 'tree', night: false
+          },
+          waypoints: [
+            [0,0],[120,0],[230,25],[270,100],[220,175],[120,160],
+            [70,215],[-35,225],[-125,165],[-120,75],[-65,12]
+          ],
+          hillFreq: 2, hillAmp: 520, curveScale: 4.8
+        },
+        {
+          id: 'desert',
+          name: 'Sunset Canyon GP',
+          sub: 'Thung lũng hoàng hôn rực lửa',
+          accent: '#fb923c',
+          badge: 'Nhiều dốc & cua',
+          laps: 2,
+          theme: {
+            skyTop: '#7c3aed', skyMid: '#fb7a3c', skyBot: '#ffe3b0',
+            sun: '#fff1d6', sunGlow: 'rgba(255, 170, 60, 0.6)',
+            hillFar: '#9d2b2b', hillNear: '#c2410c',
+            grass1: '#f59e0b', grass2: '#d97706',
+            road1: '#5a4a3c', road2: '#4a3d31', groove: 'rgba(255,255,255,0.08)',
+            curb1: '#fde047', curb2: '#1c1917', lane: '#fff4c2',
+            prop: 'cactus', night: false
+          },
+          waypoints: [
+            [0,0],[110,-20],[190,45],[145,125],[225,175],[165,245],
+            [50,225],[-25,155],[-105,195],[-165,115],[-95,30]
+          ],
+          hillFreq: 3, hillAmp: 760, curveScale: 5.8
+        },
+        {
+          id: 'neon',
+          name: 'Cyber Tokyo Night',
+          sub: 'Đô thị đêm ánh đèn Neon',
+          accent: '#f472b6',
+          badge: 'Độ khó cao',
+          laps: 2,
+          theme: {
+            skyTop: '#0c0a2e', skyMid: '#3b1d6e', skyBot: '#9333ea',
+            sun: '#ff8ad1', sunGlow: 'rgba(255, 110, 199, 0.55)',
+            hillFar: '#2d1b63', hillNear: '#5b21b6',
+            grass1: '#120f30', grass2: '#1a1640',
+            road1: '#262b3d', road2: '#1b1f2e', groove: 'rgba(56,189,248,0.22)',
+            curb1: '#22d3ee', curb2: '#f472b6', lane: '#67e8f9',
+            grassGlow: true,
+            prop: 'neon', night: true
+          },
+          waypoints: [
+            [0,0],[135,0],[205,-40],[265,30],[225,115],[125,95],
+            [155,195],[60,255],[-55,215],[-145,235],[-175,120],[-95,50]
+          ],
+          hillFreq: 4, hillAmp: 620, curveScale: 6.4
+        }
+      ];
+
+      const BENCHMARKS = {
+        city: [
+          { name: 'APEX-MINH', timeMs: 36400, region: 'Khu vực gần bạn' },
+          { name: 'NEMP-PRO', timeMs: 40200, region: 'Khu vực gần bạn' },
+          { name: 'NERD-GT', timeMs: 44800, region: 'Khu vực gần bạn' }
+        ],
+        desert: [
+          { name: 'ASTRAL-01', timeMs: 39800, region: 'Khu vực gần bạn' },
+          { name: 'SUNSET-K', timeMs: 43900, region: 'Khu vực gần bạn' },
+          { name: 'TURBO-VN', timeMs: 48500, region: 'Khu vực gần bạn' }
+        ],
+        neon: [
+          { name: 'NEON-ACE', timeMs: 42100, region: 'Khu vực gần bạn' },
+          { name: 'CYBER-77', timeMs: 46700, region: 'Khu vực gần bạn' },
+          { name: 'DRIFT-X', timeMs: 51900, region: 'Khu vực gần bạn' }
+        ]
+      };
+      for (const t of TRACKS) if (!save.records[t.id]) save.records[t.id] = [...BENCHMARKS[t.id]];
+
+      function sampleSpline(pts, count) {
+        const out = [];
+        for (let i = 0; i < count; i++) {
+          const tt = (i / count) * pts.length;
+          const idx = Math.floor(tt), t = tt - idx, t2 = t * t, t3 = t2 * t;
+          const p0 = pts[(idx - 1 + pts.length) % pts.length], p1 = pts[idx % pts.length];
+          const p2 = pts[(idx + 1) % pts.length], p3 = pts[(idx + 2) % pts.length];
+          out.push({
+            x: 0.5 * (2*p1[0] + (-p0[0]+p2[0])*t + (2*p0[0]-5*p1[0]+4*p2[0]-p3[0])*t2 + (-p0[0]+3*p1[0]-3*p2[0]+p3[0])*t3),
+            y: 0.5 * (2*p1[1] + (-p0[1]+p2[1])*t + (2*p0[1]-5*p1[1]+4*p2[1]-p3[1])*t2 + (-p0[1]+3*p1[1]-3*p2[1]+p3[1])*t3)
+          });
+        }
+        return out;
+      }
+
+      const SEG_LEN = 200;
+      const ROAD_W = 1100;
+      function buildRoadSegments(trackDef) {
+        const N = 480;
+        const pts = sampleSpline(trackDef.waypoints, N);
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const p of pts) {
+          if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+        }
+        const span = Math.max(maxX - minX, maxY - minY) || 1;
+        const minimap = pts.map(p => ({ x: (p.x - minX) / span, y: (p.y - minY) / span }));
+
+        const angles = pts.map((p, i) => {
+          const nxt = pts[(i + 1) % N];
+          return Math.atan2(nxt.y - p.y, nxt.x - p.x);
+        });
+
+        const boostStarts = new Set([95, 205, 315, 415]);
+        const segments = [];
+        for (let i = 0; i < N; i++) {
+          let dTheta = angles[i] - angles[(i - 1 + N) % N];
+          while (dTheta > Math.PI) dTheta -= Math.PI * 2;
+          while (dTheta < -Math.PI) dTheta += Math.PI * 2;
+          const y1 = Math.sin((i / N) * Math.PI * 2 * trackDef.hillFreq) * trackDef.hillAmp;
+          const y2 = Math.sin(((i + 1) / N) * Math.PI * 2 * trackDef.hillFreq) * trackDef.hillAmp;
+          const isBoost = boostStarts.has(i) || boostStarts.has(i - 1) || boostStarts.has(i - 2);
+          const isSharp = Math.abs(dTheta) > 0.055;
+          segments.push({
+            index: i,
+            curve: dTheta * trackDef.curveScale,
+            y1, y2,
+            boost: isBoost,
+            boostLane: (i % 2 === 0 ? -0.35 : 0.35),
+            prop: i === 0 ? 'gantry' : (i % 6 === 0 ? (isSharp ? 'sign' : trackDef.theme.prop) : null),
+            propSide: (i % 12 === 0) ? -1.45 : 1.45,
+            turnDir: dTheta > 0 ? 1 : -1,
+            clip: H
+          });
+        }
+        return { segments, minimap, N, totalLen: N * SEG_LEN };
+      }
+
+      // --- UI References ---
+      const screenSplash = document.getElementById('screenSplash');
+      const screenMenu = document.getElementById('screenMenu');
+      const screenBluetooth = document.getElementById('screenBluetooth');
+      const screenFinish = document.getElementById('screenFinish');
+      const screenLeaderboard = document.getElementById('screenLeaderboard');
+      const raceChatPanel = document.getElementById('raceChatPanel');
+      const touchControls = document.getElementById('touchControls');
+      const btnMenu = document.getElementById('btnMenu');
+      const btnChatToggle = document.getElementById('btnChatToggle');
+      const playerNameInput = document.getElementById('playerNameInput');
+      const gpsBadge = document.getElementById('gpsBadge');
+
+      playerNameInput.value = save.playerName;
+      playerNameInput.addEventListener('input', () => {
+        save.playerName = playerNameInput.value.trim() || 'RACER-01';
+        persist();
+      });
+
+      let selectedTrackIdx = 0, boardTrackId = 'city', currentMode = 'solo', btOpponents = [];
+
+      function makeTrackSvg(track) {
+        const pts = sampleSpline(track.waypoints, 48);
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        pts.forEach(p => {
+          if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+        });
+        const span = Math.max(maxX - minX, maxY - minY) || 1;
+        const d = pts.map((p, i) => {
+          const x = 10 + ((p.x - minX) / span) * 80;
+          const y = 8 + ((p.y - minY) / span) * 44;
+          return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ') + ' Z';
+        return `<svg viewBox="0 0 100 60" class="w-full h-14 drop-shadow">
+          <path d="${d}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="6" stroke-linejoin="round"/>
+          <path d="${d}" fill="none" stroke="${track.accent}" stroke-width="2.5" stroke-linejoin="round"/>
+        </svg>`;
+      }
+
+      function renderTrackCards() {
+        const list = document.getElementById('trackList');
+        list.innerHTML = '';
+        TRACKS.forEach((t, i) => {
+          const active = i === selectedTrackIdx;
+          const btn = document.createElement('button');
+          btn.className = `p-3 rounded-xl border text-left cursor-pointer transition relative overflow-hidden ${
+            active
+              ? 'border-amber-400 bg-gradient-to-br from-slate-800 to-slate-900 shadow-[0_0_24px_rgba(251,191,36,0.25)] ring-1 ring-amber-400/50'
+              : 'border-white/12 bg-white/5 hover:bg-white/10'
+          }`;
+          btn.innerHTML = `
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full text-black" style="background:${t.accent}">${t.badge}</span>
+              ${active ? '<span class="text-[10px] font-black text-amber-400">✓ ĐANG CHỌN</span>' : ''}
+            </div>
+            ${makeTrackSvg(t)}
+            <div class="text-sm font-black italic text-white mt-1 font-display">${t.name}</div>
+            <div class="text-[11px] text-slate-300 mt-0.5">${t.sub}</div>`;
+          btn.onclick = () => { selectedTrackIdx = i; renderTrackCards(); };
+          list.appendChild(btn);
+        });
+      }
+      renderTrackCards();
+
+      // --- GPS & Leaderboard ---
+      function updateGpsUi() {
+        if (save.gps) {
+          gpsBadge.textContent = `GPS: ${save.gps.label}`;
+          gpsBadge.className = 'text-xs px-2.5 py-0.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-400';
+          document.getElementById('gpsRegionText').textContent = `Vị trí: ${save.gps.label} (${save.gps.lat.toFixed(2)}, ${save.gps.lon.toFixed(2)})`;
+        } else {
+          gpsBadge.textContent = 'GPS: Chưa cấp';
+          document.getElementById('gpsRegionText').textContent = 'Cấp quyền GPS để gắn khu vực & so sánh xếp hạng vị trí';
+        }
+      }
+      updateGpsUi();
+
+      function requestGps() {
+        if (!navigator.geolocation) return alert('Trình duyệt không hỗ trợ GPS.');
+        document.getElementById('gpsRegionText').textContent = 'Đang xin quyền & định vị GPS...';
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            save.gps = {
+              lat: pos.coords.latitude, lon: pos.coords.longitude,
+              label: `Vùng ${pos.coords.latitude.toFixed(1)}°,${pos.coords.longitude.toFixed(1)}°`
+            };
+            persist(); updateGpsUi(); renderLeaderboard();
+          },
+          () => { document.getElementById('gpsRegionText').textContent = 'Quyền GPS bị từ chối — dùng bảng xếp hạng cục bộ'; },
+          { enableHighAccuracy: false, timeout: 6000 }
+        );
+      }
+
+      const getTier = (i, n) => i === 0 ? 'S' : i <= Math.ceil(n * 0.35) ? 'A' : i <= Math.ceil(n * 0.7) ? 'B' : 'C';
+      const formatTime = (ms) => {
+        const s = Math.floor(ms / 1000);
+        return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}.${String(Math.floor((ms % 1000) / 10)).padStart(2, '0')}`;
+      };
+
+      function renderLeaderboard() {
+        const tabs = document.getElementById('boardTrackTabs');
+        tabs.innerHTML = '';
+        TRACKS.forEach(t => {
+          const b = document.createElement('button');
+          b.className = `px-2.5 py-1 rounded-lg cursor-pointer ${boardTrackId === t.id ? 'bg-amber-500 text-black font-bold' : 'bg-white/10 text-slate-300'}`;
+          b.textContent = t.name.split(' ')[0] + ' ' + t.name.split(' ')[1];
+          b.onclick = () => { boardTrackId = t.id; renderLeaderboard(); };
+          tabs.appendChild(b);
+        });
+        const rows = document.getElementById('boardRows');
+        const list = [...(save.records[boardTrackId] || [])].sort((a, b) => a.timeMs - b.timeMs);
+        rows.innerHTML = '';
+        list.slice(0, 8).forEach((entry, idx) => {
+          const div = document.createElement('div');
+          div.className = `flex items-center justify-between px-3 py-2 rounded-lg ${entry.isPlayer ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300' : 'bg-white/5 text-slate-200'}`;
+          div.innerHTML = `
+            <div class="flex items-center gap-2">
+              <span class="w-6 text-amber-400 font-bold">#${idx + 1}</span>
+              <span class="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-bold">${getTier(idx, list.length)}</span>
+              <span>${entry.name}</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-[11px] text-slate-400">${entry.region || 'Offline'}</span>
+              <span class="font-bold font-mono">${formatTime(entry.timeMs)}</span>
+            </div>`;
+          rows.appendChild(div);
+        });
+      }
+
+      // --- Bluetooth Nearby + Chat & Mic ---
+      const BT_POOL = [
+        { name: 'KHOA-F1', color: '#0284c7', hi: '#7dd3fc', dark: '#0c4a6e', helmet: '#f8fafc', speedMul: 0.94, rssi: '-48 dBm' },
+        { name: 'LINH-GT', color: '#eab308', hi: '#fef08a', dark: '#854d0e', helmet: '#ef4444', speedMul: 0.89, rssi: '-55 dBm' },
+        { name: 'MINH-RX', color: '#9333ea', hi: '#e9d5ff', dark: '#581c87', helmet: '#22d3ee', speedMul: 0.97, rssi: '-61 dBm' },
+        { name: 'NAM-TURBO', color: '#ea580c', hi: '#fed7aa', dark: '#7c2d12', helmet: '#f8fafc', speedMul: 0.85, rssi: '-67 dBm' }
+      ];
+      const chatMessages = [];
+      let latestToast = null;
+
+      function addChatMessage(sender, text, isSelf = false, audioUrl = null) {
+        chatMessages.push({ sender, text, isSelf, audioUrl });
+        if (chatMessages.length > 30) chatMessages.shift();
+        latestToast = { sender, text, life: 3.5 };
+        beep(isSelf ? 620 : 500, 0.06, 'sine', 0.03);
+
+        [document.getElementById('lobbyChatFeed'), document.getElementById('raceChatFeed')].forEach(feed => {
+          feed.innerHTML = '';
+          chatMessages.forEach(m => {
+            const row = document.createElement('div');
+            row.className = `px-2 py-1 rounded-lg ${m.isSelf ? 'bg-sky-600/35 text-sky-100 ml-3' : 'bg-white/10 text-slate-200 mr-3'}`;
+            const label = document.createElement('span');
+            label.className = 'font-bold text-amber-300 mr-1';
+            label.textContent = `${m.sender}:`;
+            row.appendChild(label);
+            if (m.audioUrl) {
+              const playBtn = document.createElement('button');
+              playBtn.className = 'px-1.5 py-0.5 rounded bg-rose-500/40 text-white text-[10px] cursor-pointer';
+              playBtn.textContent = '▶ Voice note';
+              playBtn.onclick = () => new Audio(m.audioUrl).play();
+              row.appendChild(playBtn);
+            } else {
+              row.appendChild(document.createTextNode(m.text));
+            }
+            feed.appendChild(row);
+          });
+          feed.scrollTop = feed.scrollHeight;
+        });
+      }
+
+      const BOT_REPLIES = ['Ok luôn bro!', 'Vào cua cẩn thận nhé!', 'Đang bám sát phía sau đây 😎', 'Chuẩn bị bật Nitro nè!'];
+      function sendPlayerChat(text) {
+        const clean = text.trim();
+        if (!clean) return;
+        addChatMessage(save.playerName, clean, true);
+        if (btOpponents.length > 0 && Math.random() < 0.75) {
+          const peer = btOpponents[Math.floor(Math.random() * btOpponents.length)];
+          setTimeout(() => addChatMessage(peer.name, BOT_REPLIES[Math.floor(Math.random() * BOT_REPLIES.length)], false), 700);
+        }
+      }
+
+      let micRec = null, micBusy = false;
+      function triggerMic(statusEl) {
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SR) {
+          if (micBusy && micRec) { micRec.stop(); return; }
+          const rec = new SR();
+          rec.lang = 'vi-VN'; rec.interimResults = false; rec.maxAlternatives = 1;
+          micRec = rec; micBusy = true;
+          if (statusEl) statusEl.textContent = '🔴 Đang nghe...';
+          rec.onresult = (e) => sendPlayerChat('🎙️ ' + e.results[0][0].transcript);
+          rec.onerror = () => { if (statusEl) statusEl.textContent = 'Không nhận được giọng nói'; };
+          rec.onend = () => { micBusy = false; if (statusEl) statusEl.textContent = 'Mic sẵn sàng'; };
+          rec.start();
+          return;
+        }
+        if (!navigator.mediaDevices || !window.MediaRecorder) {
+          alert('Trình duyệt không hỗ trợ Mic/Ghi âm. Hãy dùng Chat chữ hoặc Radio nhanh.');
+          return;
+        }
+        if (micBusy) return;
+        micBusy = true;
+        if (statusEl) statusEl.textContent = '🔴 Đang ghi âm 2.5s...';
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+          const mr = new MediaRecorder(stream), chunks = [];
+          mr.ondataavailable = e => chunks.push(e.data);
+          mr.onstop = () => {
+            stream.getTracks().forEach(t => t.stop());
+            addChatMessage(save.playerName, '🎙️ Tin nhắn thoại', true, URL.createObjectURL(new Blob(chunks, { type: 'audio/webm' })));
+            micBusy = false;
+            if (statusEl) statusEl.textContent = 'Mic sẵn sàng';
+          };
+          mr.start();
+          setTimeout(() => { if (mr.state === 'recording') mr.stop(); }, 2500);
+        }).catch(() => { micBusy = false; if (statusEl) statusEl.textContent = 'Chưa cấp quyền Mic'; });
+      }
+
+      function scanBluetooth() {
+        const peersEl = document.getElementById('btPeers'), statusEl = document.getElementById('btStatus'), startBtn = document.getElementById('btnBtStart');
+        peersEl.innerHTML = '<div class="text-xs text-sky-300 animate-pulse py-6 text-center">Đang dò sóng Bluetooth LE xung quanh...</div>';
+        statusEl.textContent = 'Đang tìm tay đua Race Now ở gần...';
+        startBtn.classList.add('hidden');
+        setTimeout(() => {
+          const count = 1 + Math.floor(Math.random() * 3);
+          btOpponents = [...BT_POOL].sort(() => Math.random() - 0.5).slice(0, count);
+          statusEl.textContent = `Đã ghép ngẫu nhiên ${btOpponents.length} người chơi qua Bluetooth:`;
+          peersEl.innerHTML = '';
+          btOpponents.forEach(p => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-xs';
+            row.innerHTML = `
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full inline-block" style="background:${p.color}"></span>
+                <span class="font-bold">${p.name}</span>
+              </div>
+              <span class="text-emerald-400">📶 ${p.rssi} · Đã kết nối</span>`;
+            peersEl.appendChild(row);
+          });
+          startBtn.classList.remove('hidden');
+          addChatMessage(btOpponents[0].name, 'Sẵn sàng đua rồi anh em ơi!', false);
+        }, 800);
+      }
+
+      // --- Controls ---
+      const keys = { left: false, right: false, up: false, down: false, nitro: false };
+      let joyX = 0, joyY = 0, touchGas = false, touchBrake = false, touchNitro = false;
+
+      window.addEventListener('keydown', (e) => {
+        if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+        const k = e.key.toLowerCase();
+        if (k === 'a' || e.key === 'ArrowLeft') keys.left = true;
+        if (k === 'd' || e.key === 'ArrowRight') keys.right = true;
+        if (k === 'w' || e.key === 'ArrowUp') keys.up = true;
+        if (k === 's' || e.key === 'ArrowDown') keys.down = true;
+        if (e.code === 'Space' || e.key === 'Shift') { keys.nitro = true; if (raceState === 'racing') e.preventDefault(); }
+      });
+      window.addEventListener('keyup', (e) => {
+        const k = e.key.toLowerCase();
+        if (k === 'a' || e.key === 'ArrowLeft') keys.left = false;
+        if (k === 'd' || e.key === 'ArrowRight') keys.right = false;
+        if (k === 'w' || e.key === 'ArrowUp') keys.up = false;
+        if (k === 's' || e.key === 'ArrowDown') keys.down = false;
+        if (e.code === 'Space' || e.key === 'Shift') keys.nitro = false;
+      });
+
+      const joyZone = document.getElementById('joystickZone'), joyKnob = document.getElementById('joystickKnob');
+      let joyActive = false;
+      const updateJoy = (cx, cy) => {
+        const r = joyZone.getBoundingClientRect(), maxR = r.width * 0.36;
+        let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
+        const d = Math.hypot(dx, dy);
+        if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+        joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+        joyX = dx / maxR; joyY = dy / maxR;
+      };
+      const resetJoy = () => { joyActive = false; joyX = 0; joyY = 0; joyKnob.style.transform = 'translate(0,0)'; };
+      joyZone.addEventListener('pointerdown', (e) => { joyActive = true; joyZone.setPointerCapture(e.pointerId); updateJoy(e.clientX, e.clientY); });
+      joyZone.addEventListener('pointermove', (e) => { if (joyActive) updateJoy(e.clientX, e.clientY); });
+      joyZone.addEventListener('pointerup', resetJoy);
+      joyZone.addEventListener('pointercancel', resetJoy);
+
+      const bindBtn = (id, setter) => {
+        const el = document.getElementById(id);
+        el.addEventListener('pointerdown', () => setter(true));
+        el.addEventListener('pointerup', () => setter(false));
+        el.addEventListener('pointercancel', () => setter(false));
+      };
+      bindBtn('btnTouchGas', v => touchGas = v);
+      bindBtn('btnTouchBrake', v => touchBrake = v);
+      bindBtn('btnTouchNitro', v => touchNitro = v);
+
+      // --- Race State ---
+      let raceState = 'idle', trackDef = null, road = null;
+      let player = null, bots = [], particles = [];
+      let countdownTimer = 0, lastBeep = 4, raceElapsedMs = 0, skyOffset = 0;
+      let lastFrameTime = performance.now();
+
+      function startRace(mode) {
+        currentMode = mode;
+        trackDef = TRACKS[selectedTrackIdx];
+        road = buildRoadSegments(trackDef);
+
+        player = {
+          name: save.playerName,
+          pos: 0, x: 0, speed: 0, steerVisual: 0,
+          nitro: 100, nitroActive: false, boostTimer: 0,
+          lap: 1, finished: false, finishMs: 0
+        };
+
+        bots = mode === 'multi' ? btOpponents.map((op, i) => ({
+          name: op.name, color: op.color, hi: op.hi, dark: op.dark, helmet: op.helmet, speedMul: op.speedMul,
+          pos: (i + 4) * SEG_LEN * 1.4,
+          x: i % 2 === 0 ? -0.42 : 0.42,
+          speed: 0, lap: 1, finished: false, finishMs: 0
+        })) : [];
+
+        particles = [];
+        skyOffset = 0;
+        countdownTimer = 3.0; lastBeep = 4; raceElapsedMs = 0;
+        raceState = 'countdown';
+
+        screenMenu.classList.add('hidden');
+        screenBluetooth.classList.add('hidden');
+        screenFinish.classList.add('hidden');
+        touchControls.classList.remove('hidden');
+        btnMenu.classList.remove('hidden');
+        btnChatToggle.classList.toggle('hidden', mode !== 'multi');
+        raceChatPanel.classList.add('hidden');
+      }
+
+      function finishRace() {
+        raceState = 'finished';
+        touchControls.classList.add('hidden');
+        raceChatPanel.classList.add('hidden');
+        save.records[trackDef.id] = save.records[trackDef.id] || [];
+        save.records[trackDef.id].push({
+          name: player.name, timeMs: Math.round(player.finishMs),
+          region: save.gps ? save.gps.label : 'Cục bộ (Chưa GPS)', isPlayer: true
+        });
+        persist();
+
+        const standings = [
+          { name: player.name, timeMs: player.finishMs, isPlayer: true },
+          ...bots.map(b => ({
+            name: b.name,
+            timeMs: b.finished ? b.finishMs : raceElapsedMs + (trackDef.laps - b.lap + (1 - b.pos / road.totalLen)) * 18000,
+            isPlayer: false
+          }))
+        ].sort((a, b) => a.timeMs - b.timeMs);
+
+        const rank = standings.findIndex(s => s.isPlayer) + 1;
+        document.getElementById('finishTitle').textContent = currentMode === 'multi' ? `HẠNG #${rank}!` : 'HOÀN THÀNH!';
+        document.getElementById('finishSubtitle').textContent = `${trackDef.name} · Thành tích: ${formatTime(player.finishMs)}`;
+
+        const table = document.getElementById('finishTable');
+        table.innerHTML = '';
+        standings.forEach((s, idx) => {
+          const row = document.createElement('div');
+          row.className = `flex justify-between px-3 py-1.5 rounded-lg ${s.isPlayer ? 'bg-emerald-500/25 text-emerald-300 font-bold' : 'text-slate-300'}`;
+          row.innerHTML = `<span>#${idx + 1} ${s.name}</span><span class="font-mono">${formatTime(s.timeMs)}</span>`;
+          table.appendChild(row);
+        });
+
+        screenFinish.classList.remove('hidden');
+        screenFinish.classList.add('flex');
+      }
+
+      // --- Update ---
+      function update(dt) {
+        if (latestToast) { latestToast.life -= dt; if (latestToast.life <= 0) latestToast = null; }
+        if (raceState === 'idle' || raceState === 'finished') return;
+        if (raceState === 'countdown') {
+          countdownTimer -= dt;
+          const sec = Math.ceil(countdownTimer);
+          if (sec < lastBeep && sec >= 1) { lastBeep = sec; beep(440, 0.12); }
+          if (countdownTimer <= 0) { raceState = 'racing'; beep(880, 0.24); }
+          return;
+        }
+        raceElapsedMs += dt * 1000;
+
+        const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + (Math.abs(joyX) > 0.15 ? joyX : 0);
+        const gas = keys.up || touchGas || joyY < -0.25;
+        const brake = keys.down || touchBrake || joyY > 0.35;
+        const wantNitro = keys.nitro || touchNitro;
+
+        if (wantNitro && player.nitro > 4 && player.speed > 1000) {
+          if (!player.nitroActive) beep(980, 0.1, 'sawtooth', 0.04);
+          player.nitroActive = true;
+          player.nitro = Math.max(0, player.nitro - 34 * dt);
+        } else {
+          player.nitroActive = false;
+          player.nitro = Math.min(100, player.nitro + 10 * dt);
+        }
+
+        const segIdx = Math.floor(player.pos / SEG_LEN) % road.N;
+        const curSeg = road.segments[segIdx];
+        if (curSeg.boost && Math.abs(player.x) < 0.85 && player.boostTimer <= 0.1) {
+          player.boostTimer = 0.85;
+          player.nitro = Math.min(100, player.nitro + 25);
+          beep(780, 0.14, 'triangle', 0.05);
+          for (let i = 0; i < 10; i++) {
+            particles.push({
+              x: W * 0.5 + (Math.random() - 0.5) * 90, y: H - 30,
+              vx: (Math.random() - 0.5) * 260, vy: -80 - Math.random() * 120,
+              life: 0.5, maxLife: 0.5, spark: true,
+              color: Math.random() > 0.5 ? '#fde047' : '#38bdf8'
+            });
+          }
+        }
+        if (player.boostTimer > 0) player.boostTimer = Math.max(0, player.boostTimer - dt);
+
+        const offRoad = Math.abs(player.x) > 1.04;
+        const boosting = player.nitroActive || player.boostTimer > 0;
+        const maxSpeed = boosting ? 14200 : (offRoad ? 6200 : 10800);
+
+        if (boosting) player.speed += 13000 * dt;
+        else if (gas) player.speed += 7600 * dt;
+        else if (brake) player.speed -= 12000 * dt;
+        else player.speed -= 3400 * dt;
+
+        if (offRoad && player.speed > maxSpeed) player.speed -= 9500 * dt;
+        player.speed = Math.max(0, Math.min(maxSpeed, player.speed));
+
+        const speedRatio = player.speed / 10800;
+        player.steerVisual = Math.max(-1, Math.min(1, steer));
+        player.x += player.steerVisual * 2.15 * speedRatio * dt;
+        player.x -= curSeg.curve * 0.28 * speedRatio * dt;
+        player.x = Math.max(-1.8, Math.min(1.8, player.x));
+
+        skyOffset = (skyOffset + curSeg.curve * speedRatio * 55 * dt + W * 4) % W;
+
+        player.pos += player.speed * dt;
+        if (player.pos >= road.totalLen) {
+          player.pos -= road.totalLen;
+          player.lap++;
+          beep(680, 0.16);
+          if (player.lap > trackDef.laps) {
+            player.finished = true; player.finishMs = raceElapsedMs; finishRace(); return;
+          }
+        }
+
+        if ((offRoad || Math.abs(player.steerVisual) > 0.65) && player.speed > 4500 && Math.random() < 0.7) {
+          particles.push({
+            x: W * 0.5 + (Math.random() - 0.5) * 60, y: H - 24,
+            vx: (Math.random() - 0.5) * 140, vy: -30 - Math.random() * 60,
+            life: 0.3, maxLife: 0.3,
+            color: offRoad ? trackDef.theme.grass1 : (Math.random() > 0.4 ? '#38bdf8' : '#fb923c')
+          });
+        }
+        particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.spark ? 180 : 0) * dt; p.life -= dt; });
+        particles = particles.filter(p => p.life > 0);
+
+        bots.forEach(b => {
+          if (b.finished) return;
+          b.speed += (10400 * b.speedMul - b.speed) * 2.2 * dt;
+          b.pos += b.speed * dt;
+          if (b.pos >= road.totalLen) {
+            b.pos -= road.totalLen; b.lap++;
+            if (b.lap > trackDef.laps) { b.finished = true; b.finishMs = raceElapsedMs; }
+          }
+          const dz = Math.abs(b.pos - player.pos);
+          if (dz < SEG_LEN * 1.1 && Math.abs(b.x - player.x) < 0.35) {
+            player.speed *= 0.78;
+            beep(190, 0.07, 'sawtooth', 0.03);
+          }
+        });
+      }
+
+      // --- HD Rendering Helpers ---
+      function drawQuad(x1, y1, w1, x2, y2, w2, color) {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x1 - w1, y1);
+        ctx.lineTo(x1 + w1, y1);
+        ctx.lineTo(x2 + w2, y2);
+        ctx.lineTo(x2 - w2, y2);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Cartoon kart-style car: bigger rounded cabin, glossy flat-shaded body, chunky tires, bold outline — no pixelation.
+      function drawHDF1Car(cx, cy, scale, pal, steer, nitroOn, tag = null) {
+        const s = Math.max(0.18, scale);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+        ctx.rotate(steer * 0.08);
+
+        // Soft Ground Shadow
+        const sg = ctx.createRadialGradient(0, -2, 6, 0, -2, 66);
+        sg.addColorStop(0, 'rgba(0,0,0,0.5)');
+        sg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = sg;
+        ctx.beginPath(); ctx.ellipse(0, -2, 66, 18, 0, 0, Math.PI * 2); ctx.fill();
+
+        const lean = steer * 9;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#1c1917';
+
+        // Chunky cartoon tires (front) — gradient for roundness
+        const tireGrad = (x, y, w, h) => {
+          const g = ctx.createLinearGradient(x, y, x + w, y);
+          g.addColorStop(0, '#3f4555'); g.addColorStop(0.5, '#1a1d24'); g.addColorStop(1, '#0d0f14');
+          return g;
+        };
+        [[-40 + lean, -52], [22 + lean, -52]].forEach(([tx, ty]) => {
+          ctx.fillStyle = tireGrad(tx, ty, 18, 20);
+          ctx.beginPath(); ctx.roundRect(tx, ty, 18, 20, 7); ctx.fill(); ctx.stroke();
+        });
+        // Rear tires, chunkier, with hubcap sheen
+        [-52, 30].forEach(tx => {
+          ctx.fillStyle = tireGrad(tx, -38, 24, 32);
+          ctx.beginPath(); ctx.roundRect(tx, -38, 24, 32, 9); ctx.fill(); ctx.stroke();
+          const hub = ctx.createRadialGradient(tx + 9, -25, 1, tx + 12, -22, 8);
+          hub.addColorStop(0, '#e2e8f0'); hub.addColorStop(1, '#64748b');
+          ctx.fillStyle = hub;
+          ctx.beginPath(); ctx.arc(tx + 12, -22, 7, 0, Math.PI * 2); ctx.fill();
+        });
+
+        // Glossy kart body — rounded, candy-shaded with a highlight sweep (depth without losing the cartoon silhouette)
+        const bodyGrad = ctx.createLinearGradient(-32, -58, 32, -14);
+        bodyGrad.addColorStop(0, pal.hi); bodyGrad.addColorStop(0.45, pal.color); bodyGrad.addColorStop(1, pal.dark);
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.moveTo(-8 + lean, -58); ctx.lineTo(8 + lean, -58);
+        ctx.quadraticCurveTo(34, -50, 32, -14);
+        ctx.lineTo(-32, -14);
+        ctx.quadraticCurveTo(-34, -50, -8 + lean, -58);
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+
+        // Glossy highlight streak (gives the shell roundness)
+        ctx.fillStyle = 'rgba(255,255,255,0.4)';
+        ctx.beginPath();
+        ctx.ellipse(-10 + lean * 0.6, -46, 9, 18, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Driver helmet — big rounded cartoon dome with radial shine
+        const helmGrad = ctx.createRadialGradient(lean * 0.5 - 4, -50, 2, lean * 0.5, -46, 16);
+        helmGrad.addColorStop(0, '#ffffff'); helmGrad.addColorStop(0.5, pal.helmet); helmGrad.addColorStop(1, pal.helmet);
+        ctx.fillStyle = helmGrad;
+        ctx.beginPath(); ctx.arc(lean * 0.5, -46, 15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#0ea5e9';
+        ctx.beginPath(); ctx.roundRect(-9 + lean * 0.5, -48, 18, 8, 4); ctx.fill();
+        ctx.strokeStyle = '#1c1917'; ctx.beginPath(); ctx.roundRect(-9 + lean * 0.5, -48, 18, 8, 4); ctx.stroke();
+
+        // Rear spoiler — chunky, bold outline, subtle shade
+        const wingGrad = ctx.createLinearGradient(-38, -46, -38, -34);
+        wingGrad.addColorStop(0, '#ffffff'); wingGrad.addColorStop(1, '#cbd5e1');
+        ctx.fillStyle = wingGrad;
+        ctx.beginPath(); ctx.roundRect(-38, -46, 76, 12, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = pal.dark;
+        ctx.fillRect(-38, -46, 9, 20); ctx.fillRect(29, -46, 9, 20);
+
+        // Round rear light with glow
+        ctx.shadowColor = '#ef4444'; ctx.shadowBlur = 8;
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(0, -18, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        if (nitroOn) {
+          [-14, 14].forEach(fx => {
+            const len = 30 + Math.random() * 24;
+            const fg = ctx.createLinearGradient(fx, -12, fx, -12 + len);
+            fg.addColorStop(0, '#ffffff'); fg.addColorStop(0.35, '#22d3ee'); fg.addColorStop(0.75, '#fde047'); fg.addColorStop(1, 'rgba(253,224,71,0)');
+            ctx.fillStyle = fg;
+            ctx.beginPath();
+            ctx.moveTo(fx - 8, -12); ctx.lineTo(fx + 8, -12); ctx.lineTo(fx, -12 + len); ctx.closePath();
+            ctx.fill();
+          });
+        }
+
+        if (tag && s > 0.25) {
+          ctx.font = 'bold 16px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(0,0,0,0.65)';
+          ctx.beginPath(); ctx.roundRect(-50, -90, 100, 22, 6); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(tag, 0, -74);
+        }
+        ctx.restore();
+      }
+
+      function drawHDProp(cx, cy, scale, type, dir) {
+        const s = Math.max(0.12, scale);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(s, s);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#1c1917';
+        if (type === 'sign') {
+          ctx.fillStyle = '#9ca3af'; ctx.fillRect(-4, -44, 8, 44);
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath(); ctx.roundRect(-28, -98, 56, 54, 10); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#1c1917';
+          ctx.beginPath();
+          if (dir > 0) { ctx.moveTo(-12, -82); ctx.lineTo(14, -71); ctx.lineTo(-12, -60); }
+          else { ctx.moveTo(12, -82); ctx.lineTo(-14, -71); ctx.lineTo(12, -60); }
+          ctx.closePath(); ctx.fill();
+        } else if (type === 'tree') {
+          ctx.strokeStyle = 'transparent';
+          ctx.fillStyle = 'rgba(0,0,0,0.25)';
+          ctx.beginPath(); ctx.ellipse(0, 0, 32, 8, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#1c1917';
+          const trunkG = ctx.createLinearGradient(-8, 0, 8, 0);
+          trunkG.addColorStop(0, '#6b3410'); trunkG.addColorStop(1, '#a5551f');
+          ctx.fillStyle = trunkG; ctx.beginPath(); ctx.roundRect(-8, -48, 16, 48, 4); ctx.fill(); ctx.stroke();
+          const leafG = ctx.createRadialGradient(-14, -96, 8, 0, -78, 56);
+          leafG.addColorStop(0, '#86efac'); leafG.addColorStop(0.55, '#22c55e'); leafG.addColorStop(1, '#15803d');
+          ctx.fillStyle = leafG;
+          ctx.beginPath(); ctx.arc(0, -82, 42, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        } else if (type === 'cactus') {
+          const cactusG = ctx.createLinearGradient(-9, 0, 9, 0);
+          cactusG.addColorStop(0, '#15803d'); cactusG.addColorStop(0.5, '#22c55e'); cactusG.addColorStop(1, '#4ade80');
+          ctx.fillStyle = cactusG;
+          ctx.beginPath(); ctx.ellipse(0, 0, 26, 7, 0, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.fill();
+          ctx.fillStyle = cactusG;
+          ctx.beginPath(); ctx.roundRect(-9, -92, 18, 92, 9); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(-28, -66, 22, 13, 6); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(-28, -82, 13, 24, 6); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(6, -58, 22, 13, 6); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.roundRect(15, -74, 13, 24, 6); ctx.fill(); ctx.stroke();
+        } else {
+          ctx.fillStyle = '#4b5563'; ctx.fillRect(-6, -118, 12, 118);
+          ctx.shadowColor = '#f472b6'; ctx.shadowBlur = 26;
+          const signG = ctx.createLinearGradient(-34, -132, 34, -110);
+          signG.addColorStop(0, '#ff8ad1'); signG.addColorStop(1, '#f472b6');
+          ctx.fillStyle = signG;
+          ctx.beginPath(); ctx.roundRect(-34, -132, 68, 22, 8); ctx.fill();
+          ctx.shadowColor = '#67e8f9'; ctx.shadowBlur = 16;
+          ctx.fillStyle = '#67e8f9';
+          ctx.beginPath(); ctx.roundRect(-24, -126, 48, 10, 4); ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+        ctx.restore();
+      }
+
+      function drawMinimap() {
+        const mx = W - 210, my = 18, mw = 190, mh = 170;
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.78)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.roundRect(mx, my, mw, mh, 16); ctx.fill(); ctx.stroke();
+
+        const pad = 18, pts = road.minimap;
+        const trace = (col, lw) => {
+          ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.beginPath();
+          for (let i = 0; i < pts.length; i += 4) {
+            const x = mx + pad + pts[i].x * (mw - pad * 2);
+            const y = my + pad + pts[i].y * (mh - pad * 2);
+            if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.closePath(); ctx.stroke();
+        };
+        trace('rgba(255,255,255,0.95)', 8);
+        trace(trackDef.accent, 4);
+
+        bots.forEach(b => {
+          const pt = pts[Math.floor(b.pos / SEG_LEN) % road.N];
+          ctx.fillStyle = b.color;
+          ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(mx + pad + pt.x * (mw - pad * 2), my + pad + pt.y * (mh - pad * 2), 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        });
+        const pPt = pts[Math.floor(player.pos / SEG_LEN) % road.N];
+        ctx.fillStyle = '#fde047';
+        ctx.strokeStyle = '#e10600'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(mx + pad + pPt.x * (mw - pad * 2), my + pad + pPt.y * (mh - pad * 2), 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+
+      // --- Render 1280x720 Candy-Bright Horizon-Chase Style 3D Road ---
+      function render() {
+        ctx.clearRect(0, 0, W, H);
+        if (!trackDef || !road) return;
+
+        const th = trackDef.theme;
+        const baseIdx = Math.floor(player.pos / SEG_LEN) % road.N;
+        const basePct = (player.pos % SEG_LEN) / SEG_LEN;
+        const baseSeg = road.segments[baseIdx];
+        const playerY = baseSeg.y1 + (baseSeg.y2 - baseSeg.y1) * basePct;
+        const camHeight = 920;
+        const camY = playerY + camHeight;
+        const camDepth = 0.84;
+
+        // 1. Bright Sky + Sun Glow + Puffy Cartoon Clouds + Parallax Hills/City
+        const skyH = H * 0.54;
+        const sg = ctx.createLinearGradient(0, 0, 0, skyH);
+        sg.addColorStop(0, th.skyTop);
+        sg.addColorStop(0.65, th.skyMid);
+        sg.addColorStop(1, th.skyBot);
+        ctx.fillStyle = sg;
+        ctx.fillRect(0, 0, W, skyH);
+
+        const sunX = (W * 0.72 - skyOffset * 0.2 + W) % W;
+        const sunG = ctx.createRadialGradient(sunX, 110, 14, sunX, 110, 180);
+        sunG.addColorStop(0, th.sun); sunG.addColorStop(0.3, th.sunGlow); sunG.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = sunG;
+        ctx.beginPath(); ctx.arc(sunX, 110, 180, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(sunX, 110, 46, 0, Math.PI * 2); ctx.fill();
+
+        // Puffy cartoon clouds — soft shaded underside gives them volume instead of flat smears
+        for (let i = -1; i < 6; i++) {
+          const cx = (i * 310 - (skyOffset * 0.3) % 310);
+          const cy = 78 + (i % 2) * 34;
+          const cloudG = ctx.createLinearGradient(cx, cy - 26, cx, cy + 20);
+          if (th.night) { cloudG.addColorStop(0, 'rgba(216,197,255,0.28)'); cloudG.addColorStop(1, 'rgba(140,110,200,0.14)'); }
+          else { cloudG.addColorStop(0, 'rgba(255,255,255,0.98)'); cloudG.addColorStop(1, 'rgba(214,230,245,0.75)'); }
+          ctx.fillStyle = cloudG;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, 58, 22, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + 40, cy - 10, 42, 26, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx - 36, cy + 2, 34, 18, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Far Mountain / City Skyline — bold flat shapes
+        const horizonY = H * 0.5;
+        ctx.fillStyle = th.hillFar;
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        for (let i = -1; i <= 10; i++) {
+          const mx = i * 165 - (skyOffset * 0.55) % 165;
+          if (th.night) {
+            const bh = 55 + ((i * 41 + 17) % 65);
+            ctx.fillRect(mx, horizonY - bh, 72, bh);
+          } else {
+            ctx.lineTo(mx + 82, horizonY - 56 - ((i * 37) % 48));
+            ctx.lineTo(mx + 165, horizonY - 12);
+          }
+        }
+        if (!th.night) { ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill(); }
+
+        ctx.fillStyle = th.hillNear;
+        ctx.beginPath(); ctx.moveTo(0, horizonY + 20);
+        for (let i = -1; i <= 12; i++) {
+          const mx = i * 130 - skyOffset % 130;
+          ctx.quadraticCurveTo(mx + 65, horizonY - 38 - ((i * 23) % 24), mx + 130, horizonY + 20);
+        }
+        ctx.closePath(); ctx.fill();
+
+        // Ground Base below horizon
+        ctx.fillStyle = th.grass2;
+        ctx.fillRect(0, horizonY, W, H - horizonY);
+
+        // 2. Project 3D Road Segments (Continuous Zero-Crack Hills & Curves)
+        const drawDist = 110;
+        let x = 0;
+        let dx = -(baseSeg.curve * basePct);
+        let maxY = H;
+        const projSegs = [];
+
+        const projectPt = (wx, wy, wz) => {
+          const sc = camDepth / Math.max(10, wz);
+          return {
+            x: W * 0.5 + sc * wx * W * 0.5,
+            y: H * 0.5 - sc * wy * H * 0.5,
+            w: sc * ROAD_W * W * 0.5,
+            sc
+          };
+        };
+
+        for (let n = 0; n < drawDist; n++) {
+          const idx = (baseIdx + n) % road.N;
+          const seg = road.segments[idx];
+          const z1 = Math.max(12, n * SEG_LEN - basePct * SEG_LEN);
+          const z2 = (n + 1) * SEG_LEN - basePct * SEG_LEN;
+
+          const p1 = projectPt(x - player.x * ROAD_W, seg.y1 - camY, z1);
+          x += dx;
+          dx += seg.curve;
+          const p2 = projectPt(x - player.x * ROAD_W, seg.y2 - camY, z2);
+
+          seg.clip = maxY;
+          projSegs.push({ n, seg, p1, p2 });
+
+          if (p1.y <= p2.y || p2.y >= maxY) continue;
+
+          const alt = Math.floor(idx / 3) % 2 === 0;
+          // Grass band
+          ctx.fillStyle = alt ? th.grass1 : th.grass2;
+          ctx.fillRect(0, p2.y, W, Math.min(maxY, p1.y) - p2.y + 1);
+
+          // Raised candy-stripe curbs
+          drawQuad(p1.x, p1.y, p1.w * 1.18, p2.x, p2.y, p2.w * 1.18, alt ? th.curb1 : th.curb2);
+          // White outer border + Asphalt
+          drawQuad(p1.x, p1.y, p1.w * 1.03, p2.x, p2.y, p2.w * 1.03, '#f8fafc');
+          drawQuad(p1.x, p1.y, p1.w, p2.x, p2.y, p2.w, alt ? th.road1 : th.road2);
+          // Center racing groove sheen
+          drawQuad(p1.x, p1.y, p1.w * 0.55, p2.x, p2.y, p2.w * 0.55, th.groove);
+
+          // Start/Finish Checkered Line or Dashed Centerline or Boost Pad
+          if (idx < 2) {
+            drawQuad(p1.x, p1.y, p1.w, p2.x, p2.y, p2.w, idx === 0 ? '#ffffff' : '#0f172a');
+          } else if (seg.boost) {
+            drawQuad(p1.x, p1.y, p1.w * 0.45, p2.x, p2.y, p2.w * 0.45, alt ? '#22d3ee' : '#facc15');
+          } else if (alt) {
+            drawQuad(p1.x, p1.y, p1.w * 0.03, p2.x, p2.y, p2.w * 0.03, th.lane);
+          }
+
+          // Distance haze — fades far segments into the sky color for depth (atmospheric perspective)
+          if (n > 55) {
+            const fade = Math.min(0.75, (n - 55) / 55);
+            ctx.fillStyle = th.skyMid;
+            ctx.globalAlpha = fade * 0.55;
+            ctx.fillRect(0, p2.y, W, Math.min(maxY, p1.y) - p2.y + 1);
+            ctx.globalAlpha = 1;
+          }
+
+          maxY = p2.y;
+        }
+
+        // Night Headlight cone on road
+        if (th.night) {
+          const hg = ctx.createRadialGradient(W * 0.5, H - 40, 20, W * 0.5, H * 0.65, 290);
+          hg.addColorStop(0, 'rgba(224, 242, 254, 0.3)');
+          hg.addColorStop(1, 'rgba(224, 242, 254, 0)');
+          ctx.fillStyle = hg;
+          ctx.beginPath();
+          ctx.moveTo(W * 0.44, H - 35); ctx.lineTo(W * 0.56, H - 35);
+          ctx.lineTo(W * 0.72, H * 0.52); ctx.lineTo(W * 0.28, H * 0.52);
+          ctx.closePath(); ctx.fill();
+        }
+
+        // 3. Draw Props & Opponents Back-to-Front with Hill Clipping
+        for (let i = projSegs.length - 1; i >= 0; i--) {
+          const item = projSegs[i];
+          const { seg, p1, p2 } = item;
+          if (p2.y >= H + 120 || p1.y <= 0) continue;
+
+          if (seg.prop === 'gantry') {
+            const sc = p1.w / 460;
+            if (sc > 0.08 && p1.y < seg.clip + 60) {
+              ctx.save();
+              ctx.fillStyle = '#e5e7eb';
+              ctx.fillRect(p1.x - p1.w * 1.15, p1.y - 130 * sc, 12 * sc, 130 * sc);
+              ctx.fillRect(p1.x + p1.w * 1.15 - 12 * sc, p1.y - 130 * sc, 12 * sc, 130 * sc);
+              ctx.fillStyle = '#1c1917';
+              ctx.fillRect(p1.x - p1.w * 1.18, p1.y - 148 * sc, p1.w * 2.36, 36 * sc);
+              ctx.fillStyle = '#e10600';
+              ctx.fillRect(p1.x - p1.w * 1.14, p1.y - 144 * sc, p1.w * 2.28, 28 * sc);
+              if (sc > 0.25) {
+                ctx.fillStyle = '#ffffff';
+                ctx.font = `900 italic ${Math.round(20 * sc)}px Arial Black, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.fillText('RACE NOW', p1.x, p1.y - 123 * sc);
+                ctx.textAlign = 'left';
+              }
+              ctx.restore();
+            }
+          } else if (seg.prop) {
+            const px = p1.x + seg.propSide * p1.w;
+            const sc = p1.w / 420;
+            if (p1.y < seg.clip + 30) drawHDProp(px, p1.y, sc, seg.prop, seg.turnDir);
+          }
+
+          // Smoothly interpolated opponent karts at this segment depth
+          bots.forEach(b => {
+            const bIdx = Math.floor(b.pos / SEG_LEN) % road.N;
+            if (bIdx === seg.index) {
+              const bPct = (b.pos % SEG_LEN) / SEG_LEN;
+              const bx = p1.x + (p2.x - p1.x) * bPct + b.x * (p1.w + (p2.w - p1.w) * bPct);
+              const by = p1.y + (p2.y - p1.y) * bPct;
+              const bw = p1.w + (p2.w - p1.w) * bPct;
+              const sc = bw / 460;
+              if (by < seg.clip + 25) drawHDF1Car(bx, by, sc, b, 0, false, b.name);
+            }
+          });
+        }
+
+        // Particles — sparkly stars on boost, dust otherwise
+        particles.forEach(pt => {
+          ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          if (pt.spark) {
+            ctx.save();
+            ctx.translate(pt.x, pt.y);
+            ctx.rotate(pt.life * 6);
+            ctx.beginPath();
+            for (let k = 0; k < 4; k++) {
+              ctx.lineTo(Math.cos(k * Math.PI / 2) * 8, Math.sin(k * Math.PI / 2) * 8);
+              ctx.lineTo(Math.cos(k * Math.PI / 2 + Math.PI / 4) * 3, Math.sin(k * Math.PI / 2 + Math.PI / 4) * 3);
+            }
+            ctx.closePath(); ctx.fill();
+            ctx.restore();
+          } else {
+            ctx.beginPath(); ctx.arc(pt.x, pt.y, 7, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+        });
+
+        // 4. Player Kart + Nitro Speed Lines
+        const nitroOn = player.nitroActive || player.boostTimer > 0;
+        drawHDF1Car(W * 0.5, H - 22, 1.15, { color: '#e10600', hi: '#fca5a5', dark: '#7f1d1d', helmet: '#fde047' }, player.steerVisual, nitroOn);
+
+        if (nitroOn) {
+          ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+          ctx.lineWidth = 3;
+          for (let i = 0; i < 14; i++) {
+            const ang = (i / 14) * Math.PI * 2 + Math.random() * 0.1;
+            const r1 = 260 + Math.random() * 80, r2 = 680;
+            ctx.beginPath();
+            ctx.moveTo(W * 0.5 + Math.cos(ang) * r1, H * 0.55 + Math.sin(ang) * r1 * 0.6);
+            ctx.lineTo(W * 0.5 + Math.cos(ang) * r2, H * 0.55 + Math.sin(ang) * r2 * 0.6);
+            ctx.stroke();
+          }
+        }
+
+        // 5. Sleek Modern HUD & Minimap
+        drawMinimap();
+
+        const standingsOrder = [
+          { isPlayer: true, prog: (player.lap - 1) * road.totalLen + player.pos },
+          ...bots.map(b => ({ isPlayer: false, prog: (b.lap - 1) * road.totalLen + b.pos }))
+        ].sort((a, b) => b.prog - a.prog);
+        const rank = standingsOrder.findIndex(s => s.isPlayer) + 1;
+        const ord = ['1st', '2nd', '3rd', '4th'][rank - 1] || `${rank}th`;
+
+        ctx.fillStyle = 'rgba(9, 13, 22, 0.78)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(18, 18, 368, 126, 16); ctx.fill(); ctx.stroke();
+
+        ctx.font = '800 22px Arial Black, system-ui, sans-serif';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(`VÒNG ${Math.min(player.lap, trackDef.laps)}/${trackDef.laps}`, 36, 52);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 24px monospace';
+        ctx.fillText(formatTime(raceElapsedMs), 192, 52);
+
+        ctx.font = '900 italic 30px Arial Black, system-ui, sans-serif';
+        ctx.fillStyle = rank === 1 ? '#fde047' : '#38bdf8';
+        ctx.fillText(currentMode === 'multi' ? ord : 'SOLO', 36, 92);
+        ctx.fillStyle = '#e2e8f0';
+        ctx.font = '700 24px monospace';
+        ctx.fillText(`${Math.round(player.speed * 0.028)} KM/H`, 192, 92);
+
+        ctx.fillStyle = '#1c1917';
+        ctx.beginPath(); ctx.roundRect(36, 108, 332, 20, 10); ctx.fill();
+        const ng = ctx.createLinearGradient(36, 0, 368, 0);
+        if (nitroOn) { ng.addColorStop(0, '#f97316'); ng.addColorStop(1, '#fde047'); }
+        else { ng.addColorStop(0, '#0284c7'); ng.addColorStop(1, '#22d3ee'); }
+        ctx.fillStyle = ng;
+        ctx.beginPath(); ctx.roundRect(38, 110, Math.max(12, 328 * (player.nitro / 100)), 16, 8); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '800 12px system-ui, sans-serif';
+        ctx.fillText('NITRO BOOST', 48, 122);
+
+        if (latestToast && currentMode === 'multi') {
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.88)';
+          ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+          ctx.beginPath(); ctx.roundRect(W / 2 - 220, 22, 440, 42, 21); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#38bdf8';
+          ctx.font = 'bold 16px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`💬 ${latestToast.sender}: ${latestToast.text}`, W / 2, 49);
+          ctx.textAlign = 'left';
+        }
+
+        // Cinematic vignette — darkens corners so the HUD and road pop
+        const vig = ctx.createRadialGradient(W / 2, H * 0.55, H * 0.35, W / 2, H * 0.55, H * 0.85);
+        vig.addColorStop(0, 'rgba(0,0,0,0)');
+        vig.addColorStop(1, 'rgba(0,0,0,0.38)');
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, W, H);
+
+        if (raceState === 'countdown') {
+          const sec = Math.ceil(countdownTimer);
+          ctx.fillStyle = 'rgba(9, 13, 22, 0.9)';
+          ctx.strokeStyle = '#f8fafc'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.roundRect(W / 2 - 120, 80, 240, 82, 18); ctx.fill(); ctx.stroke();
+          for (let i = 0; i < 3; i++) {
+            const lit = 3 - sec >= i;
+            ctx.fillStyle = lit ? '#e10600' : '#334155';
+            if (lit) { ctx.shadowColor = '#e10600'; ctx.shadowBlur = 18; }
+            ctx.beginPath(); ctx.arc(W / 2 - 70 + i * 70, 121, 22, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0;
+          }
+        }
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+
+      // --- UI Wiring ---
+      document.getElementById('btnEnterGame').onclick = () => {
+        ensureAudio(); beep(520, 0.1);
+        screenSplash.classList.add('hidden');
+        screenMenu.classList.remove('hidden');
+        screenMenu.classList.add('flex');
+      };
+      btnMenu.onclick = () => {
+        raceState = 'idle';
+        touchControls.classList.add('hidden');
+        raceChatPanel.classList.add('hidden');
+        btnChatToggle.classList.add('hidden');
+        screenFinish.classList.add('hidden');
+        screenBluetooth.classList.add('hidden');
+        screenMenu.classList.remove('hidden');
+        screenMenu.classList.add('flex');
+      };
+      document.getElementById('btnSolo').onclick = () => startRace('solo');
+      document.getElementById('btnMulti').onclick = () => {
+        screenMenu.classList.add('hidden');
+        screenBluetooth.classList.remove('hidden');
+        screenBluetooth.classList.add('flex');
+        scanBluetooth();
+      };
+      document.getElementById('btnBtCancel').onclick = () => {
+        screenBluetooth.classList.add('hidden');
+        screenMenu.classList.remove('hidden');
+        screenMenu.classList.add('flex');
+      };
+      document.getElementById('btnBtRescan').onclick = scanBluetooth;
+      document.getElementById('btnBtStart').onclick = () => startRace('multi');
+      document.getElementById('btnRaceAgain').onclick = () => startRace(currentMode);
+      document.getElementById('btnFinishMenu').onclick = btnMenu.onclick;
+
+      const wireChat = (inputId, btnId) => {
+        const inp = document.getElementById(inputId);
+        const send = () => { sendPlayerChat(inp.value); inp.value = ''; };
+        document.getElementById(btnId).onclick = send;
+        inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+      };
+      wireChat('lobbyChatInput', 'btnLobbySend');
+      wireChat('raceChatInput', 'btnRaceSend');
+      document.getElementById('btnLobbyMic').onclick = () => triggerMic(document.getElementById('micStatus'));
+      document.getElementById('btnRaceMic').onclick = () => triggerMic(null);
+      document.querySelectorAll('.quick-radio').forEach(b => b.onclick = () => sendPlayerChat(b.dataset.msg));
+      btnChatToggle.onclick = () => raceChatPanel.classList.toggle('hidden');
+      document.getElementById('btnCloseRaceChat').onclick = () => raceChatPanel.classList.add('hidden');
+
+      const openBoard = () => {
+        renderLeaderboard();
+        screenLeaderboard.classList.remove('hidden');
+        screenLeaderboard.classList.add('flex');
+      };
+      document.getElementById('btnLeaderboard').onclick = openBoard;
+      document.getElementById('btnFinishBoard').onclick = openBoard;
+      document.getElementById('btnCloseBoard').onclick = () => screenLeaderboard.classList.add('hidden');
+      document.getElementById('btnRequestGps').onclick = requestGps;
+      document.getElementById('btnSound').onclick = (e) => {
+        soundOn = !soundOn;
+        e.target.textContent = soundOn ? '🔊 Âm thanh: Bật' : '🔇 Âm thanh: Tắt';
+      };
+    })();
+  </script>
+</body>
+</html>

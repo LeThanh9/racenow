@@ -1,0 +1,10 @@
+{
+  "appId": "com.astrallabel.racenow3d",
+  "appName": "RACE NOW 3D",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#090d16"
+  }
+}

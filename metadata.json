@@ -1,0 +1,6 @@
+{
+  "name": "RACE NOW 3D — F1 Arcade",
+  "description": "Game đua xe F1 3D với kết nối Bluetooth người chơi thật không mạng, biến đổi giọng nói qua Bluetooth và bảng xếp hạng GPS offline.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
