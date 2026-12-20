@@ -12,12 +12,14 @@
   #root {
     width: 100%;
     height: 100%;
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
     font-family: var(--font-ui);
     background-color: #090d16;
     color: #f8fafc;
+    overscroll-behavior: none;
   }
 }
 

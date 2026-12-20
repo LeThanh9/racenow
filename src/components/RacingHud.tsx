@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Menu, Mic, Play, Radio, Send, Volume2, VolumeX, X } from 'lucide-react';
+import { Camera, Menu, Mic, Play, Radio, RotateCw, Send, Volume2, VolumeX, X } from 'lucide-react';
 import type { ChatMessage, GameMode, HudSnapshot, Lang, TrackDefinition, VoiceEffectId } from '../types/game';
 import { UI_COPY, VOICE_EFFECT_TEXT } from '../data/i18n';
 import { formatRaceTime } from '../data/tracks';
@@ -22,7 +22,11 @@ interface RacingHudProps {
   mode: GameMode;
   soundOn: boolean;
   onToggleSound: () => void;
+  onCycleCamera: () => void;
   onExitToMenu: () => void;
+  virtualLandscape?: boolean;
+  isMobile?: boolean;
+  onToggleLandscape?: () => void;
   voiceEffect: VoiceEffectId;
   onVoiceEffectChange: (effect: VoiceEffectId) => void;
   messages: ChatMessage[];
@@ -45,7 +49,11 @@ export const RacingHud: React.FC<RacingHudProps> = ({
   mode,
   soundOn,
   onToggleSound,
+  onCycleCamera,
   onExitToMenu,
+  virtualLandscape = false,
+  isMobile = false,
+  onToggleLandscape,
   voiceEffect,
   onVoiceEffectChange,
   messages,
@@ -94,9 +102,12 @@ export const RacingHud: React.FC<RacingHudProps> = ({
     const el = joyZoneRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const maxR = rect.width * 0.36;
-    let dx = clientX - (rect.left + rect.width / 2);
-    let dy = clientY - (rect.top + rect.height / 2);
+    const maxR = Math.min(rect.width, rect.height) * 0.36;
+    const rawDx = clientX - (rect.left + rect.width / 2);
+    const rawDy = clientY - (rect.top + rect.height / 2);
+    // Remap physical screen pointer vector into local 90deg-rotated landscape coordinates
+    let dx = virtualLandscape ? rawDy : rawDx;
+    let dy = virtualLandscape ? -rawDx : rawDy;
     const dist = Math.hypot(dx, dy);
     if (dist > maxR) {
       dx = (dx / dist) * maxR;
@@ -186,6 +197,24 @@ export const RacingHud: React.FC<RacingHudProps> = ({
               Radio
             </button>
           )}
+          {isMobile && onToggleLandscape && (
+            <button
+              onClick={onToggleLandscape}
+              className="p-2 rounded-lg bg-[#090d16]/88 border border-white/14 text-cyan-300 hover:bg-white/10 cursor-pointer"
+              aria-label={virtualLandscape ? t.landscapeExit : t.landscapeLock}
+              title={virtualLandscape ? t.landscapeExit : t.landscapeLock}
+            >
+              <RotateCw className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            onClick={onCycleCamera}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#090d16]/88 border border-white/14 text-slate-200 hover:bg-white/10 text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+            title="C"
+          >
+            <Camera className="w-3.5 h-3.5 text-cyan-300" />
+            {t.cameraLabels[hud.cameraView]}
+          </button>
           <button
             onClick={onToggleSound}
             className="p-2 rounded-lg bg-[#090d16]/88 border border-white/14 text-slate-200 hover:bg-white/10 cursor-pointer"
@@ -203,7 +232,7 @@ export const RacingHud: React.FC<RacingHudProps> = ({
         </div>
 
         {/* 3D Circuit Minimap */}
-        <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-xl bg-[#090d16]/86 border border-white/14 p-1.5 shadow-lg">
+        <div className="w-24 h-24 sm:w-32 sm:h-32 rounded-xl bg-[#090d16]/86 border border-white/14 p-1.5 shadow-lg">
           <svg viewBox="0 0 100 100" className="w-full h-full">
             {svgPath && (
               <>

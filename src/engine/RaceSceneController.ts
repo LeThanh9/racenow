@@ -1,10 +1,17 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type {
+  CameraView,
   CarPalette,
   DifficultyLevel,
   FinishStanding,
   GameMode,
+  GraphicsQuality,
   HudSnapshot,
   MinimapMarker,
   RacerTelemetry,
@@ -14,6 +21,7 @@ import type {
 import { CAR_PALETTES, DIFFICULTY_TUNING } from '../data/tracks';
 import { RaceAudioSynth } from './audioSynth';
 import { createF1CarRig, type F1CarRig } from './carModel';
+import { GTA7CinematicShader } from './cinematicShader';
 import { createContactShadowTexture } from './proceduralTextures';
 import { buildTrackWorld, type BuiltTrackWorld, type TrackFrame } from './trackBuilder';
 
@@ -93,9 +101,18 @@ export class RaceSceneController {
   private scene: THREE.Scene;
   private camera: THREE.PerspectiveCamera;
   private isSoftwareGl: boolean;
+  private quality: GraphicsQuality;
+  private cameraView: CameraView = 'chase';
+  private composer: EffectComposer | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
+  private cinemaPass: ShaderPass | null = null;
+  private renderTarget: THREE.WebGLRenderTarget | null = null;
+  private smoothBoostShader = 0;
+  private smoothSpeedShader = 0;
   private hemiLight: THREE.HemisphereLight;
   private keyLight: THREE.DirectionalLight;
   private rimLight: THREE.DirectionalLight;
+  private sunLightOffset = new THREE.Vector3(38, 60, 32);
   private contactShadowTex: THREE.CanvasTexture;
 
   private trackDef: TrackDefinition;
@@ -183,6 +200,7 @@ export class RaceSceneController {
     initialTrack: TrackDefinition;
     initialPalette: CarPalette;
     initialDifficulty?: DifficultyLevel;
+    initialQuality?: GraphicsQuality;
     audio: RaceAudioSynth;
     onHudUpdate: (snapshot: HudSnapshot) => void;
     onFinish: (standings: FinishStanding[], playerTimeMs: number) => void;
@@ -193,6 +211,7 @@ export class RaceSceneController {
     this.trackDef = options.initialTrack;
     this.playerPalette = options.initialPalette;
     this.difficulty = options.initialDifficulty || 'hard';
+    this.quality = options.initialQuality || 'ultra4k';
     this.audio = options.audio;
     this.onHudUpdate = options.onHudUpdate;
     this.onFinishCallback = options.onFinish;
@@ -207,8 +226,8 @@ export class RaceSceneController {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.toneMappingExposure = this.trackDef.theme.night ? 1.02 : 0.88;
+    this.renderer.setPixelRatio(this.computeTargetPixelRatio());
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -222,20 +241,18 @@ export class RaceSceneController {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(62, w / h, 0.3, 1250);
-
-    // Mandatory studio environment reflection
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    this.scene.environmentIntensity = this.trackDef.theme.night ? 0.92 : 0.78;
 
     // 3-point warm/cool lighting rig
     this.hemiLight = new THREE.HemisphereLight(0x87ceeb, 0x166534, 0.9);
     this.scene.add(this.hemiLight);
 
-    this.keyLight = new THREE.DirectionalLight(0xfff5d6, 2.2);
+    const shadowRes = !this.isSoftwareGl && this.quality === 'ultra4k' ? 2048 : 1024;
+    this.keyLight = new THREE.DirectionalLight(0xfff5d6, 2.25);
     this.keyLight.position.set(40, 65, 35);
     this.keyLight.castShadow = !this.isSoftwareGl;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
+    this.keyLight.shadow.radius = this.quality === 'ultra4k' ? 2.5 : 1.5;
     this.keyLight.shadow.camera.near = 2;
     this.keyLight.shadow.camera.far = 160;
     const d = 34;
@@ -243,12 +260,12 @@ export class RaceSceneController {
     this.keyLight.shadow.camera.right = d;
     this.keyLight.shadow.camera.top = d;
     this.keyLight.shadow.camera.bottom = -d;
-    this.keyLight.shadow.bias = -0.0005;
+    this.keyLight.shadow.bias = -0.0004;
     this.keyLight.shadow.normalBias = 0.02;
     this.scene.add(this.keyLight);
     this.scene.add(this.keyLight.target);
 
-    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 0.65);
+    this.rimLight = new THREE.DirectionalLight(0x93c5fd, 0.72);
     this.rimLight.position.set(-40, 30, -45);
     this.scene.add(this.rimLight);
 
@@ -280,6 +297,8 @@ export class RaceSceneController {
     this.scene.add(this.particleInst);
 
     this.loadTrack(this.trackDef);
+    this.rebuildComposer(w, h);
+    this.syncBloomForTrack();
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -291,6 +310,141 @@ export class RaceSceneController {
 
     this.lastNow = performance.now();
     this.scheduleNextTick();
+  }
+
+  private computeTargetPixelRatio(): number {
+    if (this.isSoftwareGl) return 1;
+    const dpr = window.devicePixelRatio || 1;
+    if (this.quality === 'ultra4k') {
+      return Math.min(Math.max(dpr, 2), 3);
+    }
+    return Math.min(dpr, 1.5);
+  }
+
+  private disposeComposer(): void {
+    this.bloomPass?.dispose();
+    this.bloomPass = null;
+    this.cinemaPass?.dispose();
+    this.cinemaPass = null;
+    this.composer?.dispose();
+    this.composer = null;
+    this.renderTarget?.dispose();
+    this.renderTarget = null;
+  }
+
+  private rebuildComposer(w: number, h: number): void {
+    this.disposeComposer();
+    if (this.isSoftwareGl || this.quality !== 'ultra4k') return;
+
+    this.renderTarget = new THREE.WebGLRenderTarget(w, h, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    });
+    const composer = new EffectComposer(this.renderer, this.renderTarget);
+    composer.setPixelRatio(this.renderer.getPixelRatio());
+    composer.setSize(w, h);
+
+    composer.addPass(new RenderPass(this.scene, this.camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.28, 0.34, 1.02);
+    composer.addPass(bloom);
+    const cinema = new ShaderPass(GTA7CinematicShader);
+    composer.addPass(cinema);
+    composer.addPass(new OutputPass());
+
+    this.composer = composer;
+    this.bloomPass = bloom;
+    this.cinemaPass = cinema;
+    this.syncBloomForTrack();
+  }
+
+  private syncBloomForTrack(): void {
+    const isNight = this.trackDef.theme.night;
+    this.renderer.toneMappingExposure = isNight ? 1.04 : 0.92;
+    this.scene.environmentIntensity = isNight ? 0.98 : 0.86;
+    if (this.cinemaPass) {
+      this.cinemaPass.uniforms['uNight'].value = isNight ? 1 : 0;
+      this.cinemaPass.uniforms['uWarmth'].value =
+        this.trackDef.id === 'desert' ? 0.14 : isNight ? -0.04 : 0.06;
+    }
+    if (!this.bloomPass) return;
+    // Keep daytime 4K tracks completely haze-free and razor-sharp; apply tight selective neon bloom only at night
+    this.bloomPass.enabled = isNight;
+    if (isNight) {
+      this.bloomPass.threshold = 1.65;
+      this.bloomPass.strength = 0.18;
+      this.bloomPass.radius = 0.18;
+    }
+  }
+
+  private updateEnvironmentForTrack(track: TrackDefinition): void {
+    this.scene.environment?.dispose();
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    if (!track.theme.night) {
+      const envScene = new THREE.Scene();
+      const envSky = new Sky();
+      envSky.scale.setScalar(100);
+      const isCanyon = track.id === 'desert';
+      const u = envSky.material.uniforms;
+      u['turbidity'].value = isCanyon ? 7.6 : 3.2;
+      u['rayleigh'].value = isCanyon ? 2.85 : 1.55;
+      u['mieCoefficient'].value = isCanyon ? 0.0075 : 0.0038;
+      u['mieDirectionalG'].value = isCanyon ? 0.86 : 0.82;
+      u['cloudCoverage'].value = 0.38;
+      u['showSunDisc'].value = 0;
+
+      const phi = THREE.MathUtils.degToRad(90 - (isCanyon ? 18 : 26));
+      const theta = THREE.MathUtils.degToRad(isCanyon ? 152 : 148);
+      const sunVec = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+      u['sunPosition'].value.copy(sunVec);
+      this.sunLightOffset.copy(sunVec).multiplyScalar(75);
+      this.sunLightOffset.y = Math.max(28, this.sunLightOffset.y);
+
+      // Add ground-bounce disc & horizon reflection ring so car clearcoat + glass reflect realistic tarmac & terrain below
+      const groundGeo = new THREE.CircleGeometry(95, 32);
+      groundGeo.rotateX(-Math.PI / 2);
+      const groundMat = new THREE.MeshBasicMaterial({
+        color: isCanyon ? 0x612b16 : 0x1e3545,
+      });
+      const groundDisc = new THREE.Mesh(groundGeo, groundMat);
+      groundDisc.position.y = -0.8;
+
+      envScene.add(envSky, groundDisc);
+      this.scene.environment = pmrem.fromScene(envScene, 0.02).texture;
+      envSky.geometry.dispose();
+      envSky.material.dispose();
+      groundGeo.dispose();
+      groundMat.dispose();
+    } else {
+      // Custom dark neon night reflection rig (sky indigo + cyan/magenta skyline strips + dark wet ground)
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color(0x090b1a);
+      const cyanStripGeo = new THREE.BoxGeometry(14, 1.8, 0.5);
+      const cyanStripMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee });
+      const pinkStripMat = new THREE.MeshBasicMaterial({ color: 0xf472b6 });
+      const groundGeo = new THREE.CircleGeometry(60, 24);
+      groundGeo.rotateX(-Math.PI / 2);
+      const groundMat = new THREE.MeshBasicMaterial({ color: 0x0b101d });
+      const groundDisc = new THREE.Mesh(groundGeo, groundMat);
+      groundDisc.position.y = -4;
+      envScene.add(groundDisc);
+
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const bar = new THREE.Mesh(cyanStripGeo, i % 2 === 0 ? cyanStripMat : pinkStripMat);
+        bar.position.set(Math.cos(ang) * 24, 3 + (i % 3) * 3, Math.sin(ang) * 24);
+        bar.lookAt(0, bar.position.y, 0);
+        envScene.add(bar);
+      }
+
+      this.sunLightOffset.set(35, 58, -42);
+      this.scene.environment = pmrem.fromScene(envScene, 0.04).texture;
+      cyanStripGeo.dispose();
+      cyanStripMat.dispose();
+      pinkStripMat.dispose();
+      groundGeo.dispose();
+      groundMat.dispose();
+    }
+    pmrem.dispose();
   }
 
   private handleContextLost = (e: Event): void => {
@@ -306,10 +460,37 @@ export class RaceSceneController {
     if (this.disposed) return;
     const w = Math.max(320, this.container.clientWidth || window.innerWidth);
     const h = Math.max(240, this.container.clientHeight || window.innerHeight);
+    const dpr = this.computeTargetPixelRatio();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h);
+    if (this.composer) {
+      this.composer.setPixelRatio(dpr);
+      this.composer.setSize(w, h);
+      this.bloomPass?.resolution.set(w, h);
+    }
   };
+
+  public setGraphicsQuality(quality: GraphicsQuality): void {
+    if (this.quality === quality) return;
+    this.quality = quality;
+    const w = Math.max(320, this.container.clientWidth || window.innerWidth);
+    const h = Math.max(240, this.container.clientHeight || window.innerHeight);
+    const dpr = this.computeTargetPixelRatio();
+    this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(w, h);
+
+    if (!this.isSoftwareGl) {
+      const shadowRes = quality === 'ultra4k' ? 2048 : 1024;
+      this.keyLight.shadow.mapSize.set(shadowRes, shadowRes);
+      this.keyLight.shadow.radius = quality === 'ultra4k' ? 2.5 : 1.5;
+      this.keyLight.shadow.map?.dispose();
+      this.keyLight.shadow.map = null;
+    }
+
+    this.rebuildComposer(w, h);
+  }
 
   public loadTrack(track: TrackDefinition): void {
     this.trackDef = track;
@@ -335,6 +516,8 @@ export class RaceSceneController {
       entry.rig.setNightHeadlights(track.theme.night);
     }
 
+    this.updateEnvironmentForTrack(track);
+    this.syncBloomForTrack();
     this.resetPlayerToGrid();
   }
 
@@ -357,6 +540,14 @@ export class RaceSceneController {
 
   public setInputs(patch: Partial<ControlInputs>): void {
     Object.assign(this.inputs, patch);
+  }
+
+  public cycleCameraView(): CameraView {
+    const order: CameraView[] = ['chase', 'bumper', 'cockpit'];
+    const idx = order.indexOf(this.cameraView);
+    this.cameraView = order[(idx + 1) % order.length];
+    this.emitHud();
+    return this.cameraView;
   }
 
   public setRemotePeers(peers: RemotePeer[]): void {
@@ -1020,44 +1211,87 @@ export class RaceSceneController {
         _carPos.z + Math.sin(orbitAng) * rad
       );
       _camDesiredLook.copy(_carPos).add(new THREE.Vector3(0, 1.3, 0));
+    } else if (this.cameraView === 'cockpit') {
+      // Driver T-Cam / Cockpit Halo POV right above the visor & front wishbones
+      _camDesiredPos
+        .copy(_carPos)
+        .addScaledVector(_framePlayer.tangent, -0.35)
+        .addScaledVector(_framePlayer.up, 1.38)
+        .addScaledVector(_framePlayer.right, -this.playerState.steer * 0.14);
+      _camDesiredLook
+        .copy(_carPos)
+        .addScaledVector(_framePlayer.tangent, 22)
+        .addScaledVector(_framePlayer.up, 0.92);
+    } else if (this.cameraView === 'bumper') {
+      // Ultra-low cinematic GTA action bumper cam just millimeters above tarmac
+      _camDesiredPos
+        .copy(_carPos)
+        .addScaledVector(_framePlayer.tangent, 2.5)
+        .addScaledVector(_framePlayer.up, 0.62);
+      _camDesiredLook
+        .copy(_carPos)
+        .addScaledVector(_framePlayer.tangent, 24)
+        .addScaledVector(_framePlayer.up, 0.78);
     } else {
-      const chaseDist = this.playerState.boosting ? 8.8 : 7.6;
-      const chaseHeight = 3.35 + (this.airHeight > 0.2 ? 0.65 : 0);
+      const chaseDist = this.playerState.boosting ? 8.1 : 6.85;
+      const chaseHeight = 2.65 + (this.airHeight > 0.2 ? 0.65 : 0);
       _camDesiredPos
         .copy(_carPos)
         .addScaledVector(_framePlayer.tangent, -chaseDist)
-        .addScaledVector(_framePlayer.up, chaseHeight);
+        .addScaledVector(_framePlayer.up, chaseHeight)
+        .addScaledVector(_framePlayer.right, -this.playerState.steer * 0.85);
 
       _camDesiredLook
         .copy(_carPos)
-        .addScaledVector(_framePlayer.tangent, 12)
-        .addScaledVector(_framePlayer.up, 1.15);
+        .addScaledVector(_framePlayer.tangent, 12.5)
+        .addScaledVector(_framePlayer.up, 1.0)
+        .addScaledVector(_framePlayer.right, this.playerState.steer * 0.45);
+    }
+
+    if (this.raceState !== 'finished') {
+      if (this.playerState.speed > 55) {
+        const rumble = ((this.playerState.speed - 55) / 50) * (this.cameraView === 'chase' ? 0.03 : 0.018);
+        _camDesiredPos.x += (Math.random() - 0.5) * rumble;
+        _camDesiredPos.y += (Math.random() - 0.5) * rumble;
+      }
 
       if (this.cameraShake > 0) {
         this.cameraShake = Math.max(0, this.cameraShake - dt * 1.2);
-        _camDesiredPos.x += (Math.random() - 0.5) * this.cameraShake * 1.4;
-        _camDesiredPos.y += (Math.random() - 0.5) * this.cameraShake * 1.4;
+        _camDesiredPos.x += (Math.random() - 0.5) * this.cameraShake * 1.25;
+        _camDesiredPos.y += (Math.random() - 0.5) * this.cameraShake * 1.25;
       }
     }
 
-    const posAlpha = 1 - Math.exp(-11 * dt);
-    const lookAlpha = 1 - Math.exp(-14 * dt);
+    const snapCam = this.cameraView !== 'chase' && this.raceState === 'racing';
+    const posAlpha = snapCam ? 1 - Math.exp(-32 * dt) : 1 - Math.exp(-11 * dt);
+    const lookAlpha = snapCam ? 1 - Math.exp(-36 * dt) : 1 - Math.exp(-14 * dt);
     this.camCurrentPos.lerp(_camDesiredPos, posAlpha);
     this.camCurrentLook.lerp(_camDesiredLook, lookAlpha);
 
     this.camera.position.copy(this.camCurrentPos);
     this.camera.lookAt(this.camCurrentLook);
 
+    const baseFov = this.cameraView === 'bumper' ? 68 : this.cameraView === 'cockpit' ? 66 : 60;
     const targetFov =
       this.raceState === 'finished'
         ? 58
-        : 62 + (this.playerState.speed / tuning.boostSpeed) * 18 + (this.playerState.boosting ? 6 : 0);
+        : baseFov + (this.playerState.speed / tuning.boostSpeed) * 19 + (this.playerState.boosting ? 6 : 0);
     this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 7, dt);
     this.camera.updateProjectionMatrix();
 
-    // Keep shadow frustum tightly centered around the player car
+    // Update GTA 7 Filmic Motion Blur & Chromatic Shader uniforms
+    const rawSpeedRatio = this.raceState === 'racing' ? Math.max(0, (this.playerState.speed - 28) / (tuning.boostSpeed - 28)) : 0;
+    const rawBoost = this.raceState === 'racing' && this.playerState.boosting ? 1 : 0;
+    this.smoothSpeedShader = THREE.MathUtils.damp(this.smoothSpeedShader, rawSpeedRatio, 8, dt);
+    this.smoothBoostShader = THREE.MathUtils.damp(this.smoothBoostShader, rawBoost, 9, dt);
+    if (this.cinemaPass) {
+      this.cinemaPass.uniforms['uSpeedRatio'].value = this.smoothSpeedShader;
+      this.cinemaPass.uniforms['uBoost'].value = this.smoothBoostShader;
+    }
+
+    // Keep shadow frustum tightly centered around the player car aligned with the sky sun
     this.keyLight.target.position.copy(_carPos);
-    this.keyLight.position.copy(_carPos).add(new THREE.Vector3(38, 60, 32));
+    this.keyLight.position.copy(_carPos).add(this.sunLightOffset);
 
     // Periodic Telemetry broadcast (20Hz during active race)
     this.telemetryEmitAccum += dt;
@@ -1139,6 +1373,7 @@ export class RaceSceneController {
       celebrating: this.raceState === 'finished',
       airborne: this.airHeight > 0.25,
       altitudeM,
+      cameraView: this.cameraView,
     });
   }
 
@@ -1220,7 +1455,11 @@ export class RaceSceneController {
     this.lastNow = now;
 
     this.updateSimulation(dt);
-    this.renderer.render(this.scene, this.camera);
+    if (!this.isSoftwareGl && this.quality === 'ultra4k' && this.composer) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
     this.scheduleNextTick();
   };
 
@@ -1234,6 +1473,7 @@ export class RaceSceneController {
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleContextRestored);
 
+    this.disposeComposer();
     this.playerRig.dispose();
     for (const entry of this.remoteCars.values()) {
       entry.rig.dispose();

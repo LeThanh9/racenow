@@ -37,6 +37,13 @@ jobs:
         run: |
           npm install --no-audit --no-fund --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
           npx cap add android
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          if "screenOrientation" not in s:
+              s = s.replace("android:launchMode=\"singleTask\"", "android:launchMode=\"singleTask\"\n            android:screenOrientation=\"sensorLandscape\"")
+              open(p, "w").write(s)
+          '
           npx cap sync android
           if [ -n "${ANDROID_HOME:-}" ]; then
             echo "sdk.dir=${ANDROID_HOME}" > android/local.properties

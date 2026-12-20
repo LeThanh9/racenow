@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bluetooth, Flag, MapPin, Play, RotateCcw, Smartphone, Sparkles, Trophy, Volume2, VolumeX } from 'lucide-react';
+import { Bluetooth, Flag, MapPin, Play, RotateCcw, RotateCw, Smartphone, Sparkles, Trophy, Volume2, VolumeX } from 'lucide-react';
 import type {
   ChatMessage,
   DifficultyLevel,
   FinishStanding,
   GameMode,
   GameScreen,
+  GraphicsQuality,
   HudSnapshot,
   Lang,
   RacerTelemetry,
@@ -30,6 +31,7 @@ import { AndroidApkModal } from './components/AndroidApkModal';
 import { BluetoothLobbyModal } from './components/BluetoothLobbyModal';
 import { LeaderboardModal } from './components/LeaderboardModal';
 import { RacingHud } from './components/RacingHud';
+import { useMobileLandscape } from './hooks/useMobileLandscape';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
 function makeTrackPreviewSvg(trackIdx: number): string {
@@ -73,6 +75,7 @@ const INITIAL_HUD: HudSnapshot = {
   celebrating: false,
   airborne: false,
   altitudeM: 0,
+  cameraView: 'chase',
 };
 
 const CONFETTI_PIECES = Array.from({ length: 28 }, (_, i) => ({
@@ -118,6 +121,14 @@ export default function App() {
   const [gpsStatusMsg, setGpsStatusMsg] = useState('');
   const [contextLost, setContextLost] = useState(false);
   const pwaInstall = usePWAInstall();
+  const {
+    isMobile,
+    isPortrait,
+    virtualLandscapeActive,
+    requestNativeLandscape,
+    toggleVirtualLandscape,
+  } = useMobileLandscape();
+  const isLandscapeLayout = virtualLandscapeActive || !isPortrait;
 
   const lang: Lang = save.lang === 'en' ? 'en' : 'vi';
   const t = UI_COPY[lang];
@@ -168,6 +179,7 @@ export default function App() {
       initialTrack: TRACKS[0],
       initialPalette: selectedPalette,
       initialDifficulty: saveRef.current.difficulty,
+      initialQuality: saveRef.current.quality,
       audio,
       onHudUpdate: (snap) => setHud(snap),
       onSendTelemetry: (telemetry: RacerTelemetry) => {
@@ -228,13 +240,14 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [latestToast]);
 
-  // Sync player identity & car palette into 3D scene and Bluetooth transport
+  // Sync player identity, difficulty, graphics quality & car palette into 3D scene and Bluetooth transport
   useEffect(() => {
     controllerRef.current?.setPlayerPalette(selectedPalette);
     controllerRef.current?.setPlayerName(save.playerName);
     controllerRef.current?.setDifficulty(save.difficulty);
+    controllerRef.current?.setGraphicsQuality(save.quality);
     transportRef.current?.setLocalIdentity(save.playerName, selectedPalette);
-  }, [save.playerName, save.difficulty, selectedPalette]);
+  }, [save.playerName, save.difficulty, save.quality, selectedPalette]);
 
   // Switch 3D Track live when user clicks track card in Menu
   useEffect(() => {
@@ -242,6 +255,14 @@ export default function App() {
     controllerRef.current.loadTrack(selectedTrack);
     setMinimapPath(controllerRef.current.getMinimapPath());
   }, [selectedTrack]);
+
+  // Sync WebGL viewport immediately whenever virtual landscape container dimensions swap
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      controllerRef.current?.handleResize();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [virtualLandscapeActive, isPortrait]);
 
   // Keyboard Driving Controls + Window Blur Reset
   useEffect(() => {
@@ -274,6 +295,10 @@ export default function App() {
       }
 
       const k = e.key.toLowerCase();
+      if (screen === 'racing' && k === 'c' && !e.repeat) {
+        controllerRef.current?.cycleCameraView();
+        return;
+      }
       if (k === 'a' || e.key === 'ArrowLeft') controllerRef.current?.setInputs({ left: true });
       if (k === 'd' || e.key === 'ArrowRight') controllerRef.current?.setInputs({ right: true });
       if (k === 'w' || e.key === 'ArrowUp') controllerRef.current?.setInputs({ up: true });
@@ -340,8 +365,15 @@ export default function App() {
     );
   };
 
+  const handleSelectQuality = (quality: GraphicsQuality) => {
+    const updated = { ...save, quality };
+    setSave(updated);
+    persistSaveData(updated);
+  };
+
   const handleStartRace = (nextMode: GameMode) => {
     audioRef.current?.ensureContext();
+    void requestNativeLandscape();
     setIsNewRecord(false);
     setMode(nextMode);
     setScreen('racing');
@@ -392,7 +424,21 @@ export default function App() {
   };
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#090d16]">
+    <div
+      className={`overflow-hidden bg-[#090d16] ${
+        virtualLandscapeActive ? 'fixed top-0 left-[100vw]' : 'relative w-screen h-[100dvh]'
+      }`}
+      style={
+        virtualLandscapeActive
+          ? {
+              width: '100dvh',
+              height: '100vw',
+              transform: 'rotate(90deg)',
+              transformOrigin: 'top left',
+            }
+          : undefined
+      }
+    >
       {/* Isolated Full-Viewport 3D WebGL Mount Container */}
       <div ref={mountRef} className="absolute inset-0 w-full h-full" />
 
@@ -404,7 +450,7 @@ export default function App() {
 
       {/* Title Screen Overlay over Live 3D Showcase */}
       {screen === 'splash' && (
-        <div className="absolute inset-0 z-20 flex flex-col justify-between p-6 sm:p-10 bg-gradient-to-t from-[#090d16]/85 via-[#090d16]/25 to-[#090d16]/60">
+        <div className="absolute inset-0 z-20 flex flex-col justify-between p-4 sm:p-8 bg-gradient-to-t from-[#090d16]/85 via-[#090d16]/25 to-[#090d16]/60 overflow-y-auto custom-scroll">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-3 text-xs text-slate-300">
               <span>Formula 1 Arcade 3D</span>
@@ -412,7 +458,34 @@ export default function App() {
               <span>Bluetooth Offline & Voice</span>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="flex items-center rounded-lg bg-[#090d16]/85 border border-white/15 p-0.5 text-xs"
+                role="group"
+                aria-label="Graphics Quality"
+              >
+                <button
+                  onClick={() => handleSelectQuality('ultra4k')}
+                  className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition-colors ${
+                    save.quality === 'ultra4k'
+                      ? 'bg-amber-400 text-black'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {t.quality4k}
+                </button>
+                <button
+                  onClick={() => handleSelectQuality('hd')}
+                  className={`px-2.5 py-1 rounded-md font-bold cursor-pointer transition-colors ${
+                    save.quality === 'hd'
+                      ? 'bg-slate-600 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  HD
+                </button>
+              </div>
+
               <div
                 className="flex items-center rounded-lg bg-[#090d16]/85 border border-white/15 p-0.5 text-xs"
                 role="group"
@@ -440,6 +513,16 @@ export default function App() {
                 </button>
               </div>
 
+              {isMobile && (
+                <button
+                  onClick={() => void toggleVirtualLandscape()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090d16]/85 border border-cyan-400/35 text-xs text-cyan-300 hover:bg-cyan-500/15 cursor-pointer"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  {virtualLandscapeActive ? t.landscapeExit : t.landscapeLock}
+                </button>
+              )}
+
               <button
                 onClick={handleToggleSound}
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#090d16]/80 border border-white/15 text-xs text-slate-200 hover:bg-white/10 cursor-pointer"
@@ -450,10 +533,10 @@ export default function App() {
             </div>
           </div>
 
-          <div className="max-w-xl space-y-5">
+          <div className="max-w-xl space-y-3 sm:space-y-5">
             {/* Bespoke Inline SVG Title Lockup */}
-            <div className="space-y-2">
-              <svg viewBox="0 0 420 82" className="w-72 sm:w-96 h-auto" aria-label="RACE NOW 3D">
+            <div className="space-y-1.5">
+              <svg viewBox="0 0 420 82" className="w-60 sm:w-80 lg:w-96 h-auto" aria-label="RACE NOW 3D">
                 <rect x="0" y="10" width="8" height="62" rx="2" fill="#e10600" />
                 <text
                   x="22"
@@ -467,19 +550,20 @@ export default function App() {
                   RACE <tspan fill="#e10600">NOW</tspan> <tspan fill="#22d3ee" fontSize="34">3D</tspan>
                 </text>
               </svg>
-              <p className="text-sm text-cyan-300 font-medium">
+              <p className="text-xs sm:text-sm text-cyan-300 font-medium">
                 create by astralabel , nemp,nerd
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
               <button
                 onClick={() => {
                   audioRef.current?.ensureContext();
                   audioRef.current?.playBeep(540, 0.1);
+                  void requestNativeLandscape();
                   setScreen('menu');
                 }}
-                className="flex items-center gap-2.5 px-8 py-3.5 rounded-xl bg-[#e10600] hover:bg-red-500 text-white font-bold text-sm tracking-wider font-display shadow-lg cursor-pointer transition-transform active:scale-95"
+                className="flex items-center gap-2 px-6 py-2.5 sm:px-8 sm:py-3.5 rounded-xl bg-[#e10600] hover:bg-red-500 text-white font-bold text-sm tracking-wider font-display shadow-lg cursor-pointer transition-transform active:scale-95"
               >
                 <Play className="w-4 h-4 fill-current" />
                 {t.enterTrack}
@@ -536,6 +620,33 @@ export default function App() {
               <div
                 className="flex items-center rounded-lg bg-[#0c1220] border border-white/15 p-0.5 text-xs"
                 role="group"
+                aria-label="Graphics Quality"
+              >
+                <button
+                  onClick={() => handleSelectQuality('ultra4k')}
+                  className={`px-2.5 py-1.5 rounded-md font-bold cursor-pointer transition-colors ${
+                    save.quality === 'ultra4k'
+                      ? 'bg-amber-400 text-black'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {t.quality4k}
+                </button>
+                <button
+                  onClick={() => handleSelectQuality('hd')}
+                  className={`px-2.5 py-1.5 rounded-md font-bold cursor-pointer transition-colors ${
+                    save.quality === 'hd'
+                      ? 'bg-slate-600 text-white'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {t.qualityHd}
+                </button>
+              </div>
+
+              <div
+                className="flex items-center rounded-lg bg-[#0c1220] border border-white/15 p-0.5 text-xs"
+                role="group"
                 aria-label="Language"
               >
                 <button
@@ -576,6 +687,16 @@ export default function App() {
                 {t.gpsBoard}
               </button>
 
+              {isMobile && (
+                <button
+                  onClick={() => void toggleVirtualLandscape()}
+                  className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0c1220] border border-cyan-400/35 text-cyan-300 hover:bg-cyan-500/15 text-xs font-semibold cursor-pointer"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  {virtualLandscapeActive ? t.landscapeExit : t.landscapeLock}
+                </button>
+              )}
+
               <button
                 onClick={handleToggleSound}
                 className="p-2 rounded-lg bg-[#0c1220] border border-white/15 text-slate-200 hover:bg-white/10 cursor-pointer"
@@ -587,7 +708,7 @@ export default function App() {
           </div>
 
           {/* Center Track Selector + Car Livery Switcher */}
-          <div className="my-auto py-4 space-y-4 max-w-5xl w-full mx-auto">
+          <div className="my-auto py-2.5 sm:py-4 space-y-3 sm:space-y-4 max-w-5xl w-full mx-auto">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs font-bold uppercase tracking-widest text-amber-400">
                 {t.step1Track}
@@ -610,7 +731,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className={`grid ${isLandscapeLayout ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-3'} gap-2.5 sm:gap-3.5`}>
               {TRACKS.map((tr, idx) => {
                 const active = idx === selectedTrackIdx;
                 const trText = TRACK_TEXT[lang][tr.id];
@@ -656,7 +777,7 @@ export default function App() {
             </div>
 
             {/* Difficulty Selector */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+            <div className={`grid ${isLandscapeLayout ? 'grid-cols-3' : 'grid-cols-1 sm:grid-cols-3'} gap-2 sm:gap-2.5 pt-1`}>
               {(['normal', 'hard', 'pro'] as DifficultyLevel[]).map((lvl) => {
                 const cfg = DIFFICULTY_TEXT[lang][lvl];
                 const active = save.difficulty === lvl;
@@ -664,7 +785,7 @@ export default function App() {
                   <button
                     key={lvl}
                     onClick={() => handleSelectDifficulty(lvl)}
-                    className={`px-3.5 py-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
+                    className={`px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-xl border text-left cursor-pointer transition-colors ${
                       active
                         ? 'border-rose-500 bg-rose-950/75 text-white'
                         : 'border-white/12 bg-[#0c1220]/80 text-slate-300 hover:bg-[#131b30]'
@@ -682,7 +803,7 @@ export default function App() {
           </div>
 
           {/* Primary Mode Actions */}
-          <div className="max-w-5xl w-full mx-auto pt-3 border-t border-white/12 space-y-2.5">
+          <div className="max-w-5xl w-full mx-auto pt-2.5 sm:pt-3 border-t border-white/12 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-bold uppercase tracking-widest text-slate-300">
                 {t.step2Mode}
@@ -693,7 +814,7 @@ export default function App() {
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className={`grid ${isLandscapeLayout ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2'} gap-2.5 sm:gap-3`}>
               <button
                 onClick={() => handleStartRace('solo')}
                 className="p-4 rounded-xl bg-emerald-700 hover:bg-emerald-600 border border-emerald-400/35 text-left cursor-pointer transition-colors"
@@ -760,7 +881,11 @@ export default function App() {
           mode={mode}
           soundOn={soundOn}
           onToggleSound={handleToggleSound}
+          onCycleCamera={() => controllerRef.current?.cycleCameraView()}
           onExitToMenu={handleExitToMenu}
+          virtualLandscape={virtualLandscapeActive}
+          isMobile={isMobile}
+          onToggleLandscape={() => void toggleVirtualLandscape()}
           voiceEffect={voiceEffect}
           onVoiceEffectChange={setVoiceEffect}
           messages={messages}

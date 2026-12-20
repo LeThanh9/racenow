@@ -2,6 +2,10 @@ export type TrackId = 'city' | 'desert' | 'neon';
 
 export type Lang = 'vi' | 'en';
 
+export type GraphicsQuality = 'ultra4k' | 'hd';
+
+export type CameraView = 'chase' | 'bumper' | 'cockpit';
+
 export type GameScreen = 'splash' | 'menu' | 'bluetooth' | 'racing' | 'finished';
 
 export type GameMode = 'solo' | 'multi';
@@ -107,6 +111,7 @@ export interface SaveData {
   selectedPaletteId: string;
   difficulty: DifficultyLevel;
   lang: Lang;
+  quality: GraphicsQuality;
   gps: {
     lat: number;
     lon: number;
@@ -142,6 +147,7 @@ export interface HudSnapshot {
   celebrating: boolean;
   airborne: boolean;
   altitudeM: number;
+  cameraView: CameraView;
 }
 
 export interface FinishStanding {
